@@ -1,0 +1,28 @@
+<section class="confirm-card" cdkTrapFocus cdkTrapFocusAutoCapture role="document">
+  <div class="confirm-heading">
+    <span class="warning-icon"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg></span>
+    <div>
+      <h2 id="confirm-dialog-title">{{ data.title }}</h2>
+      <p id="confirm-dialog-description">{{ data.description }}</p>
+    </div>
+  </div>
+
+  @if (data.requireConfirmationText) {
+    <label class="confirmation-field">
+      Escribe <strong>{{ data.requireConfirmationText }}</strong> para confirmar
+      <input [formControl]="confirmationText" autocomplete="off">
+    </label>
+  }
+
+  @if (errorMessage()) {
+    <p class="dialog-error" role="alert">{{ errorMessage() }}</p>
+  }
+
+  <footer>
+    <button class="cancel-button" type="button" [disabled]="submitting()" (click)="cancel()">Cancelar</button>
+    <button class="delete-button" type="button"
+      [disabled]="submitting() || !isConfirmationValid()" (click)="confirm()">
+      {{ submitting() ? 'Eliminando...' : data.confirmLabel }}
+    </button>
+  </footer>
+</section>

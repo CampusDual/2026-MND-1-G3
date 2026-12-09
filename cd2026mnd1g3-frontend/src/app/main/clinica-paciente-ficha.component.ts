@@ -1,89 +1,115 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { A11yModule } from '@angular/cdk/a11y';
+import { Dialog } from '@angular/cdk/dialog';
 import { CommonModule } from '@angular/common';
-import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap } from 'rxjs';
+import {
+  AbstractControl, FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators
+} from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { EMPTY, Observable, Subject, catchError, expand, forkJoin, of, reduce, switchMap } from 'rxjs';
 import { AvisoClinico, AvisoPage, CategoriaAvisoClinico } from '../core/aviso-clinico.models';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
+import { ClinicaVacuna, ClinicaVacunaRequest, ClinicAlertStatus } from '../core/clinica-vacuna.models';
+import { ClinicaVacunaService } from '../core/clinica-vacuna.service';
 import { ClinicaPacienteService } from '../core/clinica-paciente.service';
-import { ConsultaClinica, PacienteClinica, RecetaClinica } from '../core/clinica-paciente.models';
+import {
+  ConsultaSoap, EstadoEsterilizacion, PacienteClinica, Veterinarian
+} from '../core/clinica-paciente.models';
 import { httpErrorMessage } from '../core/http-error-message';
-import { LoteStock, LivestockService, Medicamento, MovimientoInventario } from '../core/livestock.service';
-import { RecetaClinicaService } from '../core/receta-clinica.service';
+import { ToastService } from '../core/toast.service';
+import { Medication, MedicationLine } from '../core/medication.models';
+import { MedicationService } from '../core/medication.service';
+import { MedicationLinesComponent } from '../shared/medication-lines/medication-lines.component';
+import { MedicationPickerComponent } from '../shared/medication-picker/medication-picker.component';
+import {
+  ConfirmDialogComponent, ConfirmDialogData
+} from '../shared/confirm-dialog/confirm-dialog.component';
+import {
+  LucideAlertTriangle, LucideCake, LucideCat, LucideDog, LucideMicroscope,
+  LucidePawPrint, LucidePhone, LucideRabbit, LucideScale, LucideSyringe,
+  LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideBellOff, LucideRotateCcw
+} from '@lucide/angular';
 
-interface PendingVaccineNotice {
-  patientId: number;
-  consultationDate: string;
-  targetDate: string;
-  vaccineName: string;
-}
-
-interface ConsultationFormValue {
-  fecha: string;
-  hora: string;
-  motivo: string;
-  notas: string;
-  proximaVacuna: string;
-  vacuna: string;
-  medicamentoId: number | null;
-  loteStockId: number | null;
-  cantidad: number | null;
-  indicaciones: string;
-}
-
-type VaccineNoticeResult = 'created' | 'already-pending';
-
-/** Ficha central del paciente clínico y sus consultas, recetas y avisos. */
+/** Ficha clínica del paciente, historial SOAP y avisos asociados. */
 @Component({
   selector: 'app-clinica-paciente-ficha',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [
+    CommonModule, ReactiveFormsModule, RouterLink, A11yModule,
+    MedicationPickerComponent, MedicationLinesComponent,
+    LucideAlertTriangle, LucideCake, LucideCat, LucideDog, LucideMicroscope,
+    LucidePawPrint, LucidePhone, LucideRabbit, LucideScale, LucideSyringe,
+    LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideBellOff, LucideRotateCcw
+  ],
   templateUrl: './clinica-paciente-ficha.component.html',
   styleUrl: './clinica-paciente-ficha.component.scss'
 })
 export class ClinicaPacienteFichaComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(Dialog);
   private readonly patientsService = inject(ClinicaPacienteService);
-  private readonly prescriptionsService = inject(RecetaClinicaService);
   private readonly noticesService = inject(AvisoClinicoService);
-  private readonly inventoryService = inject(LivestockService);
+  private readonly vaccinesService = inject(ClinicaVacunaService);
+  private readonly medicationService = inject(MedicationService);
+  private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly formBuilder = inject(NonNullableFormBuilder);
+  readonly returnParams: Record<string, string> = {};
+  readonly patientId = signal<number | null>(null);
 
   readonly patient = signal<PacienteClinica | null>(null);
-  readonly consultations = signal<ConsultaClinica[]>([]);
-  readonly prescriptions = signal<RecetaClinica[]>([]);
+  readonly consultations = signal<ConsultaSoap[]>([]);
   readonly notices = signal<AvisoClinico[]>([]);
-  readonly medications = signal<Medicamento[]>([]);
-  readonly lots = signal<LoteStock[]>([]);
-  readonly movements = signal<MovimientoInventario[]>([]);
+  readonly vaccines = signal<ClinicaVacuna[]>([]);
+  readonly vaccineLoading = signal(false);
+  readonly vaccineError = signal('');
+  readonly vaccineSaving = signal(false);
+  readonly vaccineActionId = signal<number | null>(null);
+  readonly vaccineFormOpen = signal(false);
+  readonly editingVaccineId = signal<number | null>(null);
+  readonly vaccineFilter = signal<'ALL' | ClinicAlertStatus>('ALL');
+  readonly selectedMedication = signal<Medication | null>(null);
+  readonly medicationLines = signal<MedicationLine[]>([]);
+  readonly soapMedicationLines = signal<MedicationLine[]>([]);
+  readonly veterinarians = signal<Veterinarian[]>([]);
   readonly loading = signal(true);
   readonly savingConsultation = signal(false);
+  readonly loadingVeterinarians = signal(false);
+  readonly consultationError = signal('');
   readonly savingNotice = signal(false);
-  readonly schedulingVaccineNotice = signal(false);
   readonly showConsultationForm = signal(false);
   readonly showNoticeForm = signal(false);
-  readonly pendingVaccineNotice = signal<PendingVaccineNotice | null>(null);
-  readonly vaccineNoticeError = signal('');
+  readonly activeTab = signal<'soap' | 'vaccines' | 'management'>('soap');
+  readonly savingPatientData = signal(false);
+  readonly savingAlert = signal(false);
+  readonly alertOptions = [
+    'Alérgico a AINEs',
+    'Insuficiencia renal crónica',
+    'Muerde / Bozal',
+    'Braquicéfalo – riesgo anestésico',
+    'Diabético'
+  ];
   readonly error = signal('');
   readonly success = signal('');
-  readonly medicationLots = computed(() => this.lots().filter(lot =>
-    this.consultationForm.controls.medicamentoId.value === null
-      || lot.medicamentoId === this.consultationForm.controls.medicamentoId.value));
-
-  readonly consultationForm = new FormGroup({
-    fecha: new FormControl(this.localDate(), { nonNullable: true, validators: [Validators.required] }),
-    hora: new FormControl(this.localTime(), { nonNullable: true, validators: [Validators.required] }),
-    motivo: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(500)] }),
-    notas: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] }),
-    proximaVacuna: new FormControl('', { nonNullable: true }),
-    vacuna: new FormControl('Revacunación', { nonNullable: true, validators: [Validators.maxLength(120)] }),
-    medicamentoId: new FormControl<number | null>(null),
-    loteStockId: new FormControl<number | null>(null),
-    cantidad: new FormControl<number | null>(null, [Validators.min(0.01)]),
-    indicaciones: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] })
+  readonly consultationForm = this.formBuilder.group({
+    vetId: this.formBuilder.control<number | null>(null),
+    weightKg: ['', [Validators.pattern(/^(?:\d{1,4}(?:[.,]\d{1,2})?|[.,]\d{1,2})?$/)]],
+    subjective: ['', Validators.maxLength(2000)],
+    objective: ['', Validators.maxLength(2000)],
+    analysis: ['', Validators.maxLength(2000)],
+    plan: ['', Validators.maxLength(2000)]
   });
+
+  readonly managementForm = new FormGroup({
+    breed: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
+    microchip: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(30)] }),
+    sterilization: new FormControl<EstadoEsterilizacion>('DESCONOCIDO', { nonNullable: true }),
+    weight: new FormControl<number | null>(null, [Validators.min(0.01)])
+  });
+  readonly alertDraft = new FormControl(this.alertOptions[0], { nonNullable: true });
 
   readonly noticeForm = new FormGroup({
     categoria: new FormControl<CategoriaAvisoClinico>('REVISION', { nonNullable: true, validators: [Validators.required] }),
@@ -92,23 +118,93 @@ export class ClinicaPacienteFichaComponent {
     detalleClinico: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] })
   });
 
+  readonly vaccineForm = new FormGroup({
+    vaccineName: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(120)] }),
+    vaccineDate: new FormControl(this.localDate(), { nonNullable: true, validators: [Validators.required] }),
+    lotNumber: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
+    lotExpirationDate: new FormControl('', { nonNullable: true }),
+    nextDoseDate: new FormControl('', { nonNullable: true }),
+    vetId: new FormControl<number | null>(null),
+    notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] }),
+    alertStatus: new FormControl<ClinicAlertStatus>('ACTIVE', { nonNullable: true }),
+    discardReason: new FormControl('', { nonNullable: true })
+  });
+  private readonly patientLoadRequests = new Subject<number | null>();
+
   constructor() {
-    this.consultationForm.controls.medicamentoId.valueChanges
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.consultationForm.controls.loteStockId.setValue(null));
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (!Number.isInteger(id) || id <= 0) {
-      this.loading.set(false);
-      this.error.set('El identificador del paciente no es válido.');
-      return;
-    }
-    this.load(id);
+    this.patientLoadRequests.pipe(
+      switchMap(patientId => patientId === null ? EMPTY : forkJoin({
+          patient: this.patientsService.findPaciente(patientId),
+          consultations: this.patientsService.findSoapConsultations(patientId),
+          notices: this.findAllNotices(),
+          vaccines: this.vaccinesService.find(patientId).pipe(catchError(error => {
+            this.vaccineError.set(httpErrorMessage(error, 'No se pudieron cargar las vacunas.'));
+            return of<ClinicaVacuna[]>([]);
+          }))
+        })),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: data => {
+        this.patient.set(data.patient);
+        this.consultations.set(data.consultations);
+        this.notices.set(data.notices.filter(item => item.pacienteId === data.patient.id));
+        this.vaccines.set(data.vaccines);
+        this.vaccineLoading.set(false);
+        this.managementForm.patchValue({
+          breed: data.patient.raza ?? '',
+          microchip: data.patient.microchip ?? '',
+          sterilization: data.patient.esterilizado,
+          weight: data.patient.pesoInicial ?? null
+        }, { emitEvent: false });
+        this.loading.set(false);
+      },
+      error: error => {
+        this.loading.set(false);
+        this.vaccineLoading.set(false);
+        this.error.set(httpErrorMessage(error, 'No se pudo cargar la ficha completa del paciente.'));
+      }
+    });
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      Object.assign(this.returnParams, params.keys.reduce<Record<string, string>>((result, key) => {
+        const value = params.get(key);
+        if (value !== null) result[key] = value;
+        return result;
+      }, {}));
+    });
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const id = Number(params.get('id'));
+      this.patientId.set(Number.isInteger(id) && id > 0 ? id : null);
+      this.patient.set(null);
+      this.consultations.set([]);
+      this.notices.set([]);
+      this.vaccines.set([]);
+      if (!this.patientId()) {
+        this.loading.set(false);
+        this.error.set('El identificador del paciente no es válido.');
+        this.patientLoadRequests.next(null);
+        return;
+      }
+      const currentPatientId = this.patientId();
+      if (currentPatientId) this.load(currentPatientId);
+    });
   }
 
   openConsultationForm(): void {
+    this.activeTab.set('soap');
+    this.consultationError.set('');
+    this.consultationForm.reset({
+      vetId: this.veterinarians()[0]?.vetId ?? null,
+      weightKg: this.patientWeightKg() === null ? '' : String(this.patientWeightKg()),
+      subjective: '',
+      objective: '',
+      analysis: '',
+      plan: ''
+    });
+    this.soapMedicationLines.set([]);
     this.showConsultationForm.set(true);
     this.success.set('');
     this.error.set('');
+    this.loadVeterinarians();
   }
 
   openNoticeForm(): void {
@@ -117,31 +213,211 @@ export class ClinicaPacienteFichaComponent {
     this.error.set('');
   }
 
+  openVaccineForm(vaccine?: ClinicaVacuna): void {
+    this.editingVaccineId.set(vaccine?.id ?? null);
+    this.selectedMedication.set(null);
+    this.medicationLines.set([]);
+    this.vaccineForm.reset({
+      vaccineName: vaccine?.vaccineName ?? '',
+      vaccineDate: vaccine?.vaccineDate ?? this.localDate(),
+      lotNumber: vaccine?.lotNumber ?? '',
+      lotExpirationDate: vaccine?.lotExpirationDate ?? '',
+      nextDoseDate: vaccine?.nextDoseDate ?? '',
+      vetId: vaccine?.vetId ?? null,
+      notes: vaccine?.notes ?? '',
+      alertStatus: vaccine?.alertStatus ?? 'ACTIVE',
+      discardReason: vaccine?.discardReason ?? ''
+    });
+    if (vaccine?.medicationId) {
+      this.medicationService.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: items => {
+          const medication = items.find(item => item.id === vaccine.medicationId);
+          if (medication) {
+            this.selectedMedication.set(medication);
+            this.medicationLines.set([{
+              medicationId: medication.id, name: medication.name, unit: medication.unit,
+              qty: vaccine.medicationQty ?? 1, price: medication.price, stock: medication.stock
+            }]);
+          }
+        },
+        error: error => this.toastService.error(httpErrorMessage(error, 'No se pudo cargar el medicamento vinculado.'))
+      });
+    }
+    this.vaccineError.set('');
+    this.vaccineFormOpen.set(true);
+    this.loadVeterinarians();
+  }
+
+  closeVaccineForm(): void {
+    if (this.vaccineSaving()) return;
+    this.vaccineFormOpen.set(false);
+    this.editingVaccineId.set(null);
+  }
+
+  onMedicationPicked(medication: Medication): void {
+    this.selectedMedication.set(medication);
+    this.medicationLines.set([{
+      medicationId: medication.id, name: medication.name, unit: medication.unit,
+      qty: 1, price: medication.price, stock: medication.stock
+    }]);
+  }
+
+  onSoapMedicationPicked(medication: Medication): void {
+    const existing = this.soapMedicationLines().find(line => line.medicationId === medication.id);
+    this.soapMedicationLines.set(existing
+      ? this.soapMedicationLines().map(line => line.medicationId === medication.id
+        ? { ...line, qty: line.qty + 1 } : line)
+      : [...this.soapMedicationLines(), {
+        medicationId: medication.id, name: medication.name, unit: medication.unit,
+        qty: 1, price: medication.price, stock: medication.stock
+      }]);
+  }
+
+  saveVaccine(): void {
+    const patientId = this.patientId();
+    if (!patientId || this.vaccineSaving()) return;
+    this.vaccineForm.markAllAsTouched();
+    if (this.vaccineForm.invalid) {
+      this.vaccineError.set('Indica el nombre y la fecha de administración.');
+      return;
+    }
+    const value = this.vaccineForm.getRawValue();
+    const medicationLine = this.medicationLines()[0];
+    const request: ClinicaVacunaRequest = {
+      vaccineName: value.vaccineName.trim(),
+      vaccineDate: value.vaccineDate,
+      lotNumber: value.lotNumber.trim() || undefined,
+      lotExpirationDate: value.lotExpirationDate || undefined,
+      nextDoseDate: value.nextDoseDate || undefined,
+      vetId: value.vetId ?? undefined,
+      notes: value.notes.trim() || undefined,
+      alertStatus: value.alertStatus,
+      discardReason: value.discardReason.trim() || undefined,
+      medicationId: medicationLine?.medicationId,
+      medicationQty: medicationLine?.qty
+    };
+    this.vaccineSaving.set(true);
+    const vaccineId = this.editingVaccineId();
+    const request$ = vaccineId
+      ? this.vaccinesService.update(patientId, vaccineId, request)
+      : this.vaccinesService.create(patientId, request);
+    request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: vaccine => {
+        this.vaccineSaving.set(false);
+        this.vaccineFormOpen.set(false);
+        this.editingVaccineId.set(null);
+        this.upsertVaccine(vaccine);
+        this.noticesService.changes.next();
+        this.toastService.success(vaccineId ? 'Vacuna actualizada.' : 'Vacuna registrada.');
+        if (!vaccineId && medicationLine) this.useMedication(patientId, medicationLine);
+      },
+      error: error => {
+        this.vaccineSaving.set(false);
+        this.vaccineError.set(httpErrorMessage(error, 'No se pudo guardar la vacuna.'));
+      }
+    });
+  }
+
+  changeVaccineStatus(vaccine: ClinicaVacuna): void {
+    const patientId = this.patientId();
+    if (!patientId || this.vaccineActionId() !== null) return;
+    const status: ClinicAlertStatus = vaccine.alertStatus === 'DISCARDED' ? 'ACTIVE' : 'DISCARDED';
+    const discardReason = status === 'DISCARDED' ? 'Descartada desde la ficha clínica' : undefined;
+    this.vaccineActionId.set(vaccine.id);
+    this.vaccinesService.changeStatus(patientId, vaccine.id, status, discardReason)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: updated => {
+          this.vaccineActionId.set(null);
+          this.upsertVaccine(updated);
+          this.toastService.success(status === 'DISCARDED' ? 'Aviso de próxima dosis descartado.' : 'Aviso reactivado.');
+        },
+        error: error => {
+          this.vaccineActionId.set(null);
+          this.toastService.error(httpErrorMessage(error, 'No se pudo cambiar el estado del aviso.'));
+        }
+      });
+  }
+
+  deleteVaccine(vaccine: ClinicaVacuna): void {
+    const patientId = this.patientId();
+    if (!patientId) return;
+    this.confirmDestructiveAction({
+      title: 'Eliminar vacuna',
+      description: 'La vacuna y su aviso de próxima dosis dejarán de mostrarse.',
+      confirmLabel: 'Eliminar vacuna'
+    }, () => this.vaccinesService.delete(patientId, vaccine.id), () => {
+      this.vaccines.update(items => items.filter(item => item.id !== vaccine.id));
+      this.noticesService.changes.next();
+      this.toastService.success('Vacuna eliminada.');
+    });
+  }
+
+  filteredVaccines(): ClinicaVacuna[] {
+    const filter = this.vaccineFilter();
+    return this.vaccines().filter(vaccine => filter === 'ALL' || vaccine.alertStatus === filter);
+  }
+
+  vaccineCountByStatus(status: ClinicAlertStatus): number {
+    return this.vaccines().filter(vaccine => vaccine.alertStatus === status).length;
+  }
+
   closeNoticeForm(): void {
     this.showNoticeForm.set(false);
   }
 
   closeConsultationForm(): void {
     this.showConsultationForm.set(false);
+    this.consultationError.set('');
     this.consultationForm.reset({
-      fecha: this.localDate(), hora: this.localTime(), motivo: '', notas: '',
-      proximaVacuna: '', vacuna: 'Revacunación',
-      medicamentoId: null, loteStockId: null, cantidad: null, indicaciones: ''
+      vetId: this.veterinarians()[0]?.vetId ?? null,
+      weightKg: '',
+      subjective: '',
+      objective: '',
+      analysis: '',
+      plan: ''
     });
   }
 
-  stockOfLot(lotId: number): number {
-    return this.movements()
-      .filter(movement => movement.loteStockId === lotId)
-      .reduce((stock, movement) => stock + movement.cantidad, 0);
+  requestCloseConsultationForm(): void {
+    if (!this.showConsultationForm() || this.savingConsultation()) return;
+    if (this.hasSoapText()
+      && !window.confirm('Hay texto sin guardar. ¿Quieres descartarlo?')) return;
+    this.closeConsultationForm();
   }
 
-  medicationName(id: number | undefined): string {
-    return this.medications().find(item => item.id === id)?.nombreComercial ?? 'Medicamento';
+  ageLabel(patient: PacienteClinica): string {
+    if (patient.fechaNacimiento) {
+      const months = Math.max(0, Math.floor(
+        (Date.now() - new Date(patient.fechaNacimiento).getTime()) / (30.4375 * 24 * 60 * 60 * 1000)
+      ));
+      if (months >= 12) {
+        const years = Math.floor(months / 12);
+        return `${years} ${years === 1 ? 'año' : 'años'}`;
+      }
+      return months ? `${months} meses` : '—';
+    }
+    if (patient.edadAproxAnos) return `${patient.edadAproxAnos} ${patient.edadAproxAnos === 1 ? 'año' : 'años'}`;
+    if (patient.edadAproxMeses) return `${patient.edadAproxMeses} meses`;
+    return '—';
   }
 
-  lotName(id: number | undefined): string {
-    return this.lots().find(item => item.id === id)?.numeroLote ?? 'Sin lote';
+  speciesLabel(species: PacienteClinica['especie']): string {
+    const labels: Record<PacienteClinica['especie'], string> = {
+      PERRO: 'Perro',
+      GATO: 'Gato',
+      PAJARO: 'Pájaro',
+      OTRO: 'Exótico'
+    };
+    return labels[species];
+  }
+
+  sexLabel(sex: PacienteClinica['sexo']): string {
+    const labels: Record<PacienteClinica['sexo'], string> = {
+      MACHO: 'Macho',
+      HEMBRA: 'Hembra',
+      DESCONOCIDO: 'Sin dato'
+    };
+    return labels[sex];
   }
 
   fieldError(control: AbstractControl): string {
@@ -154,96 +430,101 @@ export class ClinicaPacienteFichaComponent {
     return 'Revisa el valor introducido.';
   }
 
+  hasSoapText(): boolean {
+    const form = this.consultationForm.getRawValue();
+    return Boolean(form.subjective.trim() || form.objective.trim()
+      || form.analysis.trim() || form.plan.trim());
+  }
+
+  hasConsultationContent(): boolean {
+    return this.hasSoapText() && this.consultationForm.valid;
+  }
+
+  patientWeightKg(): number | null {
+    const latestSoapWeight = this.consultations().find(consultation =>
+      consultation.weightKg !== null && consultation.weightKg !== undefined && consultation.weightKg > 0
+    )?.weightKg;
+    if (latestSoapWeight !== undefined) return Math.round((latestSoapWeight + Number.EPSILON) * 100) / 100;
+    const patient = this.patient();
+    if (!patient?.pesoInicial || patient.pesoInicial <= 0) return null;
+    const weightKg = patient.unidadPeso === 'g'
+      ? patient.pesoInicial / 1000
+      : patient.pesoInicial;
+    return Math.round((weightKg + Number.EPSILON) * 100) / 100;
+  }
+
+  weightLabel(weight: number | null | undefined): string {
+    if (weight === null || weight === undefined || weight <= 0) return 'Sin peso';
+    return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(weight)} kg`;
+  }
+
+  consultationWeightLabel(consultation: ConsultaSoap): string {
+    return consultation.weightKg ? this.weightLabel(consultation.weightKg) : '';
+  }
+
   submitConsultation(): void {
-    this.error.set('');
+    this.consultationError.set('');
     this.success.set('');
     this.consultationForm.markAllAsTouched();
     const form = this.consultationForm.getRawValue();
-    const vaccineDateControl = this.consultationForm.controls.proximaVacuna;
-    const vaccineDateErrors = { ...(vaccineDateControl.errors ?? {}) };
-    if (form.proximaVacuna && form.proximaVacuna <= form.fecha) {
-      vaccineDateErrors['dateBeforeConsultation'] = true;
-    } else {
-      delete vaccineDateErrors['dateBeforeConsultation'];
-    }
-    vaccineDateControl.setErrors(Object.keys(vaccineDateErrors).length ? vaccineDateErrors : null);
-    const hasMedicationDetails = form.medicamentoId !== null
-      || form.loteStockId !== null
-      || form.cantidad !== null;
-    const hasCompleteMedication = form.medicamentoId !== null
-      && form.loteStockId !== null
-      && form.cantidad !== null
-      && form.cantidad > 0;
-    if (this.consultationForm.invalid
-      || (hasMedicationDetails && !hasCompleteMedication)) {
-      if (hasMedicationDetails && !hasCompleteMedication) {
-        this.error.set('Para emitir una receta, selecciona medicamento y lote e indica una cantidad válida.');
-      } else {
-        this.error.set('Revisa los campos obligatorios de la consulta.');
-      }
+    if (this.consultationForm.invalid) {
+      this.consultationError.set('Revisa el formato del peso y la longitud de los campos.');
       return;
     }
-    if (form.loteStockId !== null && form.cantidad !== null
-      && form.cantidad > this.stockOfLot(form.loteStockId)) {
-      this.error.set('La cantidad supera el stock disponible del lote.');
+    if (!this.hasSoapText()) {
+      this.consultationError.set('Escribe contenido en al menos un campo SOAP.');
+      return;
+    }
+    const normalizedWeight = form.weightKg.trim()
+      ? Number(form.weightKg.trim().replace(',', '.'))
+      : undefined;
+    if (normalizedWeight !== undefined && (!Number.isFinite(normalizedWeight)
+      || normalizedWeight <= 0 || normalizedWeight > 9999.99)) {
+      this.consultationError.set('El peso debe ser mayor que cero y no superar 9999,99 kg.');
       return;
     }
 
     const patient = this.patient();
     if (!patient) return;
+    const medicationsToUse = [...this.soapMedicationLines()];
     this.savingConsultation.set(true);
-    this.patientsService.crearConsulta({
-      pacienteId: patient.id,
-      fechaConsulta: `${form.fecha}T${form.hora}:00`,
-      motivo: form.motivo.trim(),
-      notas: form.notas.trim() || undefined,
-      proximaVacuna: form.proximaVacuna || undefined
+    this.patientsService.createSoapConsultation(patient.id, {
+      vetId: form.vetId ?? undefined,
+      weightKg: normalizedWeight,
+      subjective: form.subjective.trim() || undefined,
+      objective: form.objective.trim() || undefined,
+      analysis: form.analysis.trim() || undefined,
+      plan: form.plan.trim() || undefined
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: consultation => {
-        const pendingNotice = form.proximaVacuna
-          ? {
-            patientId: patient.id,
-            consultationDate: form.fecha,
-            targetDate: form.proximaVacuna,
-            vaccineName: form.vacuna.trim() || 'Revacunación'
-          }
-          : null;
-        this.createPrescription(consultation.id, patient.id, form, hasMedicationDetails).pipe(
-          switchMap(prescriptionError => {
-            if (!pendingNotice) return of({ prescriptionError, vaccineResult: null });
-            return this.createVaccineNotice(pendingNotice).pipe(
-              map(vaccineResult => ({ prescriptionError, vaccineResult }))
-            );
-          }),
-          takeUntilDestroyed(this.destroyRef)
-        ).subscribe({
-          next: result => {
-            this.resetConsultationForm();
-            this.showConsultationForm.set(false);
-            this.savingConsultation.set(false);
-            this.load(patient.id);
-            if (result.vaccineResult === 'created') {
-              this.success.set(`Aviso de vacunación programado para el ${pendingNotice?.targetDate}.`);
-            } else if (result.vaccineResult === 'already-pending') {
-              this.success.set(`Ya existía un aviso de vacunación pendiente para el ${pendingNotice?.targetDate}.`);
-            } else {
-              this.success.set('Consulta registrada correctamente.');
-            }
-            if (result.prescriptionError) this.error.set(result.prescriptionError);
-          },
-          error: error => {
-            this.resetConsultationForm();
-            this.showConsultationForm.set(false);
-            this.savingConsultation.set(false);
-            this.pendingVaccineNotice.set(pendingNotice);
-            this.vaccineNoticeError.set(httpErrorMessage(error, 'La consulta se guardó, pero no se pudo programar el aviso.'));
-            this.load(patient.id);
-          }
-        });
+        this.consultations.update(current => [consultation, ...current]);
+        if (normalizedWeight !== undefined) {
+          this.patient.update(current => current ? {
+            ...current,
+            pesoInicial: normalizedWeight,
+            unidadPeso: 'kg'
+          } : current);
+          this.managementForm.controls.weight.setValue(normalizedWeight);
+        }
+        this.savingConsultation.set(false);
+        this.closeConsultationForm();
+        this.success.set('Consulta SOAP registrada correctamente.');
+        if (medicationsToUse.length > 0) {
+          this.medicationService.use(patient.id, medicationsToUse.map(line => ({
+            medicationId: line.medicationId, qty: line.qty
+          }))).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: response => {
+              if (response.warnings.length > 0) this.toastService.error(response.warnings.join(' · '));
+            },
+            error: error => this.toastService.error(httpErrorMessage(
+              error, 'La consulta se guardó, pero no se pudo registrar el consumo de medicamentos.'
+            ))
+          });
+        }
       },
       error: error => {
         this.savingConsultation.set(false);
-        this.error.set(httpErrorMessage(error, 'No se pudo guardar la consulta.'));
+        this.consultationError.set(httpErrorMessage(error, 'No se pudo guardar la consulta SOAP.'));
       }
     });
   }
@@ -291,113 +572,198 @@ export class ClinicaPacienteFichaComponent {
     });
   }
 
-  retryVaccineNotice(): void {
-    const pending = this.pendingVaccineNotice();
-    if (!pending || this.schedulingVaccineNotice()) return;
-    this.schedulingVaccineNotice.set(true);
-    this.vaccineNoticeError.set('');
-    this.createVaccineNotice(pending).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: result => {
-        this.schedulingVaccineNotice.set(false);
-        this.pendingVaccineNotice.set(null);
-        this.load(pending.patientId);
-        this.success.set(result === 'created'
-          ? `Aviso de vacunación programado para el ${pending.targetDate}.`
-          : `Ya existía un aviso de vacunación pendiente para el ${pending.targetDate}.`);
+  selectTab(tab: 'soap' | 'vaccines' | 'management'): void {
+    this.activeTab.set(tab);
+    this.error.set('');
+  }
+
+  retryLoad(): void {
+    const patientId = this.patientId();
+    if (!patientId) {
+      this.error.set('El identificador del paciente no es válido.');
+      return;
+    }
+    this.load(patientId);
+  }
+
+  savePatientData(): void {
+    this.error.set('');
+    this.success.set('');
+    this.managementForm.markAllAsTouched();
+    if (this.managementForm.invalid) {
+      this.error.set('Revisa los datos del paciente antes de guardar.');
+      return;
+    }
+    const patient = this.patient();
+    if (!patient) return;
+    const form = this.managementForm.getRawValue();
+    this.savingPatientData.set(true);
+    this.patientsService.updatePatient(patient.id, {
+      breed: form.breed.trim() || undefined,
+      microchip: form.microchip.trim() || undefined,
+      sterilization: form.sterilization,
+      weight: form.weight ?? undefined
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: updated => {
+        this.patient.set(updated);
+        this.savingPatientData.set(false);
+        this.success.set('Datos del paciente actualizados.');
       },
       error: error => {
-        this.schedulingVaccineNotice.set(false);
-        this.vaccineNoticeError.set(httpErrorMessage(error, 'La consulta se guardó, pero no se pudo programar el aviso.'));
+        this.savingPatientData.set(false);
+        this.error.set(httpErrorMessage(error, 'No se pudieron guardar los datos.'));
       }
     });
   }
 
-  private createPrescription(
-    consultationId: number,
-    patientId: number,
-    form: ConsultationFormValue,
-    hasMedicationDetails: boolean
-  ): Observable<string | null> {
-    if (!hasMedicationDetails || form.medicamentoId === null
-      || form.loteStockId === null || form.cantidad === null) {
-      return of(null);
-    }
-    const lotId = form.loteStockId;
-    const quantity = form.cantidad;
-    return this.prescriptionsService.crear({
-      consultaId: consultationId,
-      pacienteId: patientId,
-      medicamentoId: form.medicamentoId,
-      loteStockId: form.loteStockId,
-      indicaciones: form.indicaciones.trim() || form.notas.trim() || form.motivo.trim(),
-      fechaEmision: form.fecha
-    }).pipe(
-      switchMap(() => this.inventoryService.registrarMovimiento({
-        loteStockId: lotId,
-        cantidad: quantity,
-        tipo: 'SALIDA_CLINICA'
-      })),
-      map(() => null),
-      catchError(error => of(
-        `La consulta se guardó, pero no se pudo emitir la receta o descontar el stock: ${httpErrorMessage(error, 'error de receta o inventario')}`
-      ))
-    );
+  addClinicalAlert(): void {
+    const patient = this.patient();
+    const label = this.alertDraft.value.trim();
+    if (!patient || !label || this.savingAlert()) return;
+    const alertKey = label.normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 60);
+    this.savingAlert.set(true);
+    this.patientsService.addAlert(patient.id, alertKey, label).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: () => {
+        this.savingAlert.set(false);
+        this.success.set('Alerta clínica añadida.');
+        this.load(patient.id);
+      },
+      error: error => {
+        this.savingAlert.set(false);
+        this.error.set(httpErrorMessage(error, 'No se pudo añadir la alerta.'));
+      }
+    });
   }
 
-  private createVaccineNotice(pending: PendingVaccineNotice): Observable<VaccineNoticeResult> {
-    return this.findAllNotices().pipe(
-      switchMap(notices => {
-        const alreadyPending = notices.some(notice =>
-          notice.pacienteId === pending.patientId
-          && notice.categoria === 'VACUNACION'
-          && notice.fechaObjetivo === pending.targetDate
-          && notice.estado === 'PENDIENTE'
-          && notice.activo);
-        if (alreadyPending) return of('already-pending' as const);
-        return this.noticesService.crear({
-          pacienteId: pending.patientId,
-          categoria: 'VACUNACION',
-          titulo: `Vacuna: ${pending.vaccineName}`,
-          fechaObjetivo: pending.targetDate,
-          detalleClinico: `Programado automáticamente desde la consulta del ${pending.consultationDate}`
-        }).pipe(map(() => 'created' as const));
-      })
-    );
+  removeClinicalAlert(alertId: number): void {
+    const patient = this.patient();
+    if (!patient) return;
+    this.patientsService.removeAlert(patient.id, alertId).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: () => {
+        this.success.set('Alerta clínica eliminada.');
+        this.load(patient.id);
+      },
+      error: error => this.error.set(httpErrorMessage(error, 'No se pudo eliminar la alerta.'))
+    });
   }
 
-  private resetConsultationForm(): void {
-    this.consultationForm.reset({
-      fecha: this.localDate(), hora: this.localTime(), motivo: '', notas: '',
-      proximaVacuna: '', vacuna: 'Revacunación',
-      medicamentoId: null, loteStockId: null, cantidad: null, indicaciones: ''
+  confirmDeceased(): void {
+    const patient = this.patient();
+    if (!patient || patient.fallecido) return;
+    if (!window.confirm(`¿Confirmas que ${patient.nombre} debe marcarse como fallecido o dado de baja?`)) return;
+    if (!window.confirm('Esta acción cancela avisos futuros y no se puede deshacer desde esta ficha. ¿Continuar?')) return;
+    this.patientsService.markDeceased(patient.id).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: updated => {
+        this.patient.set(updated);
+        this.success.set('Paciente marcado como fallecido. Se cancelaron sus avisos pendientes.');
+        this.load(patient.id);
+      },
+      error: error => this.error.set(httpErrorMessage(error, 'No se pudo completar la baja.'))
+    });
+  }
+
+  deleteSoapConsultation(consultation: ConsultaSoap): void {
+    const patient = this.patient();
+    if (!patient) return;
+    this.confirmDestructiveAction({
+      title: 'Eliminar consulta SOAP',
+      description: 'La consulta dejará de mostrarse en el historial. Esta acción no modifica al resto de consultas.',
+      confirmLabel: 'Eliminar consulta'
+    }, () => this.patientsService.deleteSoapConsultation(patient.id, consultation.id), () => {
+      const remaining = this.consultations().filter(item => item.id !== consultation.id);
+      this.consultations.set(remaining);
+      if (consultation.weightKg !== null && consultation.weightKg !== undefined) {
+        const latestWeight = remaining.find(item =>
+          item.weightKg !== null && item.weightKg !== undefined && item.weightKg > 0
+        )?.weightKg;
+        this.patient.update(current => current ? {
+          ...current,
+          pesoInicial: latestWeight,
+          unidadPeso: latestWeight === undefined ? current.unidadPeso : 'kg'
+        } : current);
+        this.managementForm.controls.weight.setValue(latestWeight ?? null);
+      }
+      this.toastService.success('Consulta eliminada.');
+    });
+  }
+
+  deletePatient(): void {
+    const patient = this.patient();
+    if (!patient) return;
+    this.confirmDestructiveAction({
+      title: 'Eliminar mascota',
+      description: 'Sus consultas SOAP y avisos pendientes futuros se retirarán del portal. El tutor y sus datos se conservarán.',
+      confirmLabel: 'Eliminar mascota',
+      requireConfirmationText: patient.nombre
+    }, () => this.patientsService.deletePatient(patient.id), () => {
+      this.toastService.success('Mascota eliminada del directorio.');
+      void this.router.navigateByUrl('/clinica/pacientes');
     });
   }
 
   private load(patientId: number): void {
     this.loading.set(true);
     this.error.set('');
-    forkJoin({
-      patient: this.patientsService.findPaciente(patientId),
-      consultations: this.patientsService.findConsultas(),
-      prescriptions: this.prescriptionsService.find(),
-      notices: this.findAllNotices(),
-      medications: this.inventoryService.medicamentos(),
-      lots: this.inventoryService.lotes(),
-      movements: this.inventoryService.movimientos()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: data => {
-        this.patient.set(data.patient);
-        this.consultations.set(data.consultations.filter(item => item.pacienteId === patientId));
-        this.prescriptions.set(data.prescriptions.filter(item => item.pacienteId === patientId));
-        this.notices.set(data.notices.filter(item => item.pacienteId === patientId));
-        this.medications.set(data.medications);
-        this.lots.set(data.lots);
-        this.movements.set(data.movements);
-        this.loading.set(false);
+    this.vaccineLoading.set(true);
+    this.vaccineError.set('');
+    this.patientLoadRequests.next(patientId);
+  }
+
+  private upsertVaccine(vaccine: ClinicaVacuna): void {
+    this.vaccines.update(current => {
+      const existing = current.some(item => item.id === vaccine.id);
+      return existing
+        ? current.map(item => item.id === vaccine.id ? vaccine : item)
+        : [vaccine, ...current];
+    });
+  }
+
+  private useMedication(
+    patientId: number, line: MedicationLine
+  ): void {
+    this.medicationService.use(patientId, [{
+      medicationId: line.medicationId, qty: line.qty
+    }]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        if (response.warnings.length > 0) this.toastService.error(response.warnings.join(' · '));
+      },
+      error: error => this.toastService.error(httpErrorMessage(
+        error, 'La vacuna se guardó, pero no se pudo registrar el consumo de medicamento.'
+      ))
+    });
+  }
+
+  private loadVeterinarians(): void {
+    if (this.veterinarians().length > 0 || this.loadingVeterinarians()) return;
+    this.loadingVeterinarians.set(true);
+    this.patientsService.findVeterinarians().pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: veterinarians => {
+        this.veterinarians.set(veterinarians);
+        const selected = this.consultationForm.controls.vetId.value;
+        if (!selected || !veterinarians.some(vet => vet.vetId === selected)) {
+          this.consultationForm.controls.vetId.setValue(veterinarians[0]?.vetId ?? null);
+          this.consultationForm.controls.vetId.markAsPristine();
+        }
+        this.loadingVeterinarians.set(false);
       },
       error: error => {
-        this.loading.set(false);
-        this.error.set(httpErrorMessage(error, 'No se pudo cargar la ficha completa del paciente.'));
+        this.loadingVeterinarians.set(false);
+        this.consultationError.set(httpErrorMessage(
+          error, 'No se pudo cargar el listado de veterinarios.'
+        ));
       }
     });
   }
@@ -413,13 +779,38 @@ export class ClinicaPacienteFichaComponent {
     );
   }
 
+  private confirmDestructiveAction(
+    data: Omit<ConfirmDialogData, 'onConfirm'>,
+    onConfirm: () => Observable<void>,
+    onSuccess: () => void
+  ): void {
+    const dialogRef = this.dialog.open<boolean, ConfirmDialogData, ConfirmDialogComponent>(
+      ConfirmDialogComponent,
+      {
+        data: { ...data, onConfirm },
+        role: 'alertdialog',
+        ariaLabelledBy: 'confirm-dialog-title',
+        ariaDescribedBy: 'confirm-dialog-description',
+        ariaModal: true,
+        disableClose: true,
+        hasBackdrop: true,
+        backdropClass: 'clinic-confirm-backdrop'
+      }
+    );
+    dialogRef.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
+      if (result === true) onSuccess();
+    });
+  }
+
   private localDate(): string {
     const date = new Date();
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
-  private localTime(): string {
-    const date = new Date();
-    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: KeyboardEvent): void {
+    if (!this.showConsultationForm()) return;
+    event.preventDefault();
+    this.requestCloseConsultationForm();
   }
 }

@@ -1,14 +1,75 @@
-<header class="clinic-nav">
-  <a class="brand" routerLink="/clinica">VetControl <span>· Clínica</span></a>
-  <nav aria-label="Navegación de clínica">
-    <a routerLink="/clinica" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Inicio</a>
-    <a routerLink="/clinica/pacientes" routerLinkActive="active">Pacientes</a>
-    <a routerLink="/clinica/avisos" routerLinkActive="active">Avisos</a>
-    <a routerLink="/clinica/inventario" routerLinkActive="active">Inventario</a>
-  </nav>
-  <div class="actions">
-    <a class="new-patient" routerLink="/clinica/pacientes/nueva">+ Nueva mascota</a>
-    <a class="module-link" routerLink="/portal">Cambiar de módulo</a>
+<div class="clinic-shell" [class.collapsed]="sidebarCollapsed()" [class.drawer-open]="mobileDrawerOpen()">
+  @if (mobileDrawerOpen()) {
+    <button class="drawer-backdrop" type="button" aria-label="Cerrar navegación" (click)="closeDrawer()"></button>
+  }
+  <aside class="sidebar" aria-label="Navegación principal de clínica">
+    <a class="brand" routerLink="/clinica" (click)="closeDrawer()">
+      <span class="brand-mark"><svg lucidePawPrint aria-hidden="true" [strokeWidth]="1.75"></svg></span>
+      <span class="brand-copy"><strong>VetControl</strong><small>Clínica veterinaria</small></span>
+    </a>
+
+    <nav>
+      <p class="nav-group">CLÍNICA</p>
+      <a routerLink="/clinica" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+        (click)="closeDrawer()">
+        <svg lucideStethoscope aria-hidden="true" [strokeWidth]="1.75"></svg><span>Mi día</span>
+        @if (pendingToday(); as pendingCount) {
+          @if (pendingCount > 0) {
+            <span class="pending-count" [attr.aria-label]="pendingCount + ' avisos pendientes hoy'">{{ pendingCount }}</span>
+          }
+        }
+      </a>
+      <a routerLink="/clinica/agenda" routerLinkActive="active" (click)="closeDrawer()">
+        <svg lucideCalendarDays aria-hidden="true" [strokeWidth]="1.75"></svg><span>Agenda</span>
+      </a>
+      <p class="nav-group">PACIENTES</p>
+      <a routerLink="/clinica/pacientes" routerLinkActive="active" (click)="closeDrawer()">
+        <svg lucidePawPrint aria-hidden="true" [strokeWidth]="1.75"></svg><span>Pacientes y tutores</span>
+      </a>
+      <a routerLink="/clinica/pacientes/nueva" routerLinkActive="active" (click)="closeDrawer()">
+        <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg><span>Alta de paciente</span>
+      </a>
+    </nav>
+    @if (dailyCountError()) {
+      <p class="nav-error" role="status">{{ dailyCountError() }}</p>
+    }
+
+    <div class="sidebar-bottom">
+      <a class="inventory-link" routerLink="/clinica/inventario" routerLinkActive="active" (click)="closeDrawer()">
+        <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg><span>Inventario</span>
+      </a>
+      <div class="user-menu">
+        @if (userMenuOpen()) {
+          <div class="user-popover">
+            <a routerLink="/portal" (click)="userMenuOpen.set(false)">Cambiar de portal</a>
+            <button type="button" (click)="logout()">Cerrar sesión</button>
+          </div>
+        }
+        <button class="user-button" type="button" [attr.aria-expanded]="userMenuOpen()"
+          (click)="toggleUserMenu()">
+          <span class="user-avatar">V</span>
+          <span class="user-copy"><strong>Equipo clínico</strong><small>Veterinario</small></span>
+          <svg lucideChevronDown aria-hidden="true" [strokeWidth]="1.75"></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <button class="icon-button sidebar-toggle" type="button" aria-label="Mostrar u ocultar navegación"
+        (click)="toggleSidebar()">
+        @if (sidebarCollapsed()) {
+          <svg lucidePanelLeftOpen aria-hidden="true" [strokeWidth]="1.75"></svg>
+        } @else {
+          <svg lucidePanelLeftClose aria-hidden="true" [strokeWidth]="1.75"></svg>
+        }
+      </button>
+      <time class="today">{{ todayLabel }}</time>
+    </header>
+    <main class="clinic-main" id="main-content">
+      <router-outlet />
+    </main>
   </div>
-</header>
-<router-outlet />
+  <app-toast-outlet />
+</div>

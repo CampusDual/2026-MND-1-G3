@@ -1,0 +1,20 @@
+<div class="medication-lines">
+  @for (line of lines; track line.medicationId; let index = $index) {
+    <div class="line">
+      <strong>{{ line.name }}</strong>
+      <label>Cantidad
+        <input type="text" inputmode="decimal" [value]="line.qty"
+          (change)="updateQuantityEvent(index, $event)">
+      </label>
+      @if (showPrice) {
+        <label>Precio/u
+          <input type="text" inputmode="decimal" [value]="line.price ?? ''" placeholder="Sin precio: escríbelo si quieres cobrarlo"
+            (change)="updatePriceEvent(index, $event)">
+        </label>
+      }
+      <button type="button" class="remove" [attr.aria-label]="'Quitar ' + line.name"
+        (click)="remove(index)">×</button>
+      @if (lowStock(line)) { <small class="warning">No consta stock suficiente: se usará igualmente</small> }
+    </div>
+  }
+</div>

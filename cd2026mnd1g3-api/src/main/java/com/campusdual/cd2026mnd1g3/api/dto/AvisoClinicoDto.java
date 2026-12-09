@@ -1,6 +1,7 @@
 package com.campusdual.cd2026mnd1g3.api.dto;
 
 import com.campusdual.cd2026mnd1g3.api.enums.CategoriaAvisoClinico;
+import com.campusdual.cd2026mnd1g3.api.enums.ClinicAlertStatus;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico;
 import com.campusdual.cd2026mnd1g3.api.enums.MotivoDescarteAviso;
 
@@ -28,5 +29,9 @@ public record AvisoClinicoDto(
         LocalDate fechaFin,
         String progreso,
         MotivoDescarteAviso motivoDescarte,
-        boolean activo
+        boolean activo,
+        ClinicAlertStatus alertStatus,
+        String discardReason,
+        LocalDateTime discardedAt,
+        Long vaccineId
 ) {}

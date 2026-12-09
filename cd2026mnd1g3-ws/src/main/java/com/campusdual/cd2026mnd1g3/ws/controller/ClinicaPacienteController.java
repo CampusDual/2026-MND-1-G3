@@ -30,14 +30,17 @@ public class ClinicaPacienteController {
     public ResponseEntity<PageResponseDto<PacienteClinicaDto>> findPacientes(
             @RequestParam(required = false) String propietario,
             @RequestParam(required = false) String nombre,
+            @RequestParam(required = false) String search,
             @RequestParam(required = false) String microchip,
             @RequestParam(required = false) Boolean sinMicrochip,
             @RequestParam(required = false) EspecieMascota especie,
             @RequestParam(required = false) String raza,
+            @RequestParam(required = false) String filter,
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(service.findPacientes(
-                tenantContext.getClinicaId(), propietario, nombre, microchip,
-                sinMicrochip, especie, raza, pageable));
+                tenantContext.getClinicaId(), propietario,
+                search == null ? nombre : search, microchip,
+                sinMicrochip, especie, raza, filter, pageable));
     }
 
     @GetMapping("/{pacienteId}")
@@ -45,6 +48,62 @@ public class ClinicaPacienteController {
     public ResponseEntity<PacienteClinicaDto> findPaciente(@PathVariable Long pacienteId) {
         return ResponseEntity.ok(service.findPaciente(
                 tenantContext.getClinicaId(), pacienteId));
+    }
+
+    @GetMapping("/owners")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<PageResponseDto<PropietarioDirectoryDto>> findOwners(
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(service.findPropietarios(
+                tenantContext.getClinicaId(), pageable));
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<ClinicPatientCountsDto> findPatientCounts() {
+        return ResponseEntity.ok(service.findPatientCounts(tenantContext.getClinicaId()));
+    }
+
+    @PostMapping("/{patientId}/alerts")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<AlertaClinicaDto> addAlert(
+            @PathVariable Long patientId,
+            @Valid @RequestBody AlertaClinicaRequestDto request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.addAlert(
+                tenantContext.getClinicaId(), patientId, request));
+    }
+
+    @DeleteMapping("/{patientId}/alerts/{alertId}")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<Void> removeAlert(
+            @PathVariable Long patientId, @PathVariable Long alertId) {
+        service.removeAlert(tenantContext.getClinicaId(), patientId, alertId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{patientId}/deceased")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<PacienteClinicaDto> markDeceased(
+            @PathVariable Long patientId,
+            @Valid @RequestBody MarkPatientDeceasedRequestDto request) {
+        return ResponseEntity.ok(service.markDeceased(
+                tenantContext.getClinicaId(), patientId, request.confirmed()));
+    }
+
+    @PatchMapping("/{patientId}")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<PacienteClinicaDto> updatePatient(
+            @PathVariable Long patientId,
+            @Valid @RequestBody UpdatePatientRequestDto request) {
+        return ResponseEntity.ok(service.updatePatient(
+                tenantContext.getClinicaId(), patientId, request));
+    }
+
+    @DeleteMapping("/{patientId}")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<Void> deletePatient(@PathVariable Long patientId) {
+        service.deletePatient(tenantContext.getClinicaId(), patientId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/propietarios/buscar")

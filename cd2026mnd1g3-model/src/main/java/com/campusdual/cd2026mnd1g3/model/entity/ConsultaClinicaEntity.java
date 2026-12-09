@@ -27,6 +27,16 @@ public class ConsultaClinicaEntity {
     private String notas;
     @Column(name = "proxima_vacuna")
     private LocalDate proximaVacuna;
+    @Column(name = "subjective", length = 2000)
+    private String subjective;
+    @Column(name = "objective", length = 2000)
+    private String objective;
+    @Column(name = "assessment", length = 2000)
+    private String assessment;
+    @Column(name = "treatment_plan", length = 2000)
+    private String treatmentPlan;
+    @Column(name = "veterinarian_name", length = 120)
+    private String veterinarianName;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -44,4 +54,14 @@ public class ConsultaClinicaEntity {
     public void setNotas(String notas) { this.notas = notas; }
     public LocalDate getProximaVacuna() { return proximaVacuna; }
     public void setProximaVacuna(LocalDate proximaVacuna) { this.proximaVacuna = proximaVacuna; }
+    public String getSubjective() { return subjective; }
+    public void setSubjective(String subjective) { this.subjective = subjective; }
+    public String getObjective() { return objective; }
+    public void setObjective(String objective) { this.objective = objective; }
+    public String getAssessment() { return assessment; }
+    public void setAssessment(String assessment) { this.assessment = assessment; }
+    public String getTreatmentPlan() { return treatmentPlan; }
+    public void setTreatmentPlan(String treatmentPlan) { this.treatmentPlan = treatmentPlan; }
+    public String getVeterinarianName() { return veterinarianName; }
+    public void setVeterinarianName(String veterinarianName) { this.veterinarianName = veterinarianName; }
 }

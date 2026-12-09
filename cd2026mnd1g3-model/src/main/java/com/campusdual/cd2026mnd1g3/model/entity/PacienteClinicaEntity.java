@@ -4,6 +4,7 @@ import com.campusdual.cd2026mnd1g3.api.enums.*;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "pacientes_mascotas")
@@ -57,6 +58,12 @@ public class PacienteClinicaEntity {
     private String notaBanderas;
     @Column(nullable = false)
     private boolean activo = true;
+    @Column(nullable = false)
+    private boolean fallecido;
+    @Column(nullable = false)
+    private boolean deleted;
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
     @Enumerated(EnumType.STRING)
     @Column(name = "estado_paciente", nullable = false, length = 20)
     private EstadoPaciente estadoPaciente = EstadoPaciente.ACTIVO;
@@ -107,6 +114,12 @@ public class PacienteClinicaEntity {
     public void setNotaBanderas(String notaBanderas) { this.notaBanderas = notaBanderas; }
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
+    public boolean isFallecido() { return fallecido; }
+    public void setFallecido(boolean fallecido) { this.fallecido = fallecido; }
+    public boolean isDeleted() { return deleted; }
+    public void setDeleted(boolean deleted) { this.deleted = deleted; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
     public EstadoPaciente getEstadoPaciente() { return estadoPaciente; }
     public void setEstadoPaciente(EstadoPaciente estadoPaciente) { this.estadoPaciente = estadoPaciente; }
     public String getNotas() { return notas; }

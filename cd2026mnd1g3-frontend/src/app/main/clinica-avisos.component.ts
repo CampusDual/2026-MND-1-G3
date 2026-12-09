@@ -3,8 +3,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Dialog } from '@angular/cdk/dialog';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { httpErrorMessage } from '../core/http-error-message';
+import { ClinicaPacienteService } from '../core/clinica-paciente.service';
+import { PacienteClinica } from '../core/clinica-paciente.models';
+import { ToastService } from '../core/toast.service';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog/confirm-dialog.component';
+import { Observable, finalize } from 'rxjs';
 import {
   AvisoClinico,
   EstadoAvisoClinico,
@@ -24,12 +31,15 @@ interface AvisoOwnerGroup {
   selector: 'app-clinica-avisos',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
   templateUrl: './clinica-avisos.component.html',
   styleUrl: './clinica-avisos.component.scss'
 })
 export class ClinicaAvisosComponent {
   private readonly service = inject(AvisoClinicoService);
+  private readonly patientService = inject(ClinicaPacienteService);
+  private readonly dialog = inject(Dialog);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly loading = signal(false);
@@ -47,6 +57,25 @@ export class ClinicaAvisosComponent {
   readonly discardNote = signal('');
   readonly postponerAvisoId = signal<number | null>(null);
   readonly postponerFecha = signal('');
+  readonly statusFilter = signal<'ACTIVE' | 'DISCARDED' | 'COMPLETED'>('ACTIVE');
+  readonly editingAviso = signal<AvisoClinico | null>(null);
+  readonly editSaving = signal(false);
+  readonly editError = signal('');
+  readonly pendingNoticeIds = signal<Set<number>>(new Set());
+  readonly patients = signal<PacienteClinica[]>([]);
+  readonly patientsLoading = signal(false);
+  readonly editForm = new FormGroup({
+    pacienteId: new FormControl<number | null>(null, [Validators.required]),
+    categoria: new FormControl<AvisoClinico['categoria']>('REVISION', { nonNullable: true, validators: [Validators.required] }),
+    titulo: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(150)] }),
+    fechaObjetivo: new FormControl(this.localDate(), { nonNullable: true, validators: [Validators.required] }),
+    fechaInicio: new FormControl('', { nonNullable: true }),
+    fechaFin: new FormControl('', { nonNullable: true }),
+    progreso: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(30)] }),
+    detalleClinico: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] }),
+    alertStatus: new FormControl<'ACTIVE' | 'DISCARDED' | 'COMPLETED'>('ACTIVE', { nonNullable: true }),
+    discardReason: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] })
+  });
 
   readonly groupedAvisos = computed<AvisoOwnerGroup[]>(() => {
     if (!this.grouped()) {
@@ -71,13 +100,14 @@ export class ClinicaAvisosComponent {
   });
 
   constructor() {
+    this.loadPatients();
     this.load();
   }
 
   load(): void {
     this.loading.set(true);
     this.loadError.set('');
-    this.service.find(this.page(), this.size()).pipe(
+    this.service.find(this.page(), this.size(), this.statusFilter()).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: page => {
@@ -103,6 +133,96 @@ export class ClinicaAvisosComponent {
     this.load();
   }
 
+  setStatusFilter(status: 'ACTIVE' | 'DISCARDED' | 'COMPLETED'): void {
+    this.statusFilter.set(status);
+    this.page.set(0);
+    this.load();
+  }
+
+  openEdit(aviso: AvisoClinico): void {
+    this.editingAviso.set(aviso);
+    this.editError.set('');
+    this.editForm.reset({
+      pacienteId: aviso.pacienteId,
+      categoria: aviso.categoria,
+      titulo: aviso.titulo,
+      fechaObjetivo: aviso.fechaObjetivo,
+      fechaInicio: aviso.fechaInicio ?? '',
+      fechaFin: aviso.fechaFin ?? '',
+      progreso: aviso.progreso ?? '',
+      detalleClinico: aviso.detalleClinico ?? '',
+      alertStatus: aviso.alertStatus,
+      discardReason: aviso.discardReason ?? ''
+    });
+  }
+
+  closeEdit(): void {
+    if (this.editSaving()) return;
+    this.editingAviso.set(null);
+  }
+
+  saveEdit(): void {
+    const aviso = this.editingAviso();
+    if (!aviso) return;
+    this.editForm.markAllAsTouched();
+    if (this.editForm.invalid) {
+      this.editError.set('Revisa los campos obligatorios y sus longitudes.');
+      return;
+    }
+    const form = this.editForm.getRawValue();
+    this.editSaving.set(true);
+    this.service.actualizar(aviso.id, {
+      pacienteId: form.pacienteId ?? aviso.pacienteId,
+      categoria: form.categoria,
+      titulo: form.titulo.trim(),
+      fechaObjetivo: form.fechaObjetivo,
+      fechaInicio: form.fechaInicio || undefined,
+      fechaFin: form.fechaFin || undefined,
+      progreso: form.progreso.trim() || undefined,
+      detalleClinico: form.detalleClinico.trim() || undefined,
+      alertStatus: form.alertStatus,
+      discardReason: form.discardReason.trim() || undefined
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: updated => {
+        this.editSaving.set(false);
+        this.editingAviso.set(null);
+        this.replace(updated);
+        this.toast.success('Aviso actualizado.');
+      },
+      error: error => {
+        this.editSaving.set(false);
+        this.editError.set(httpErrorMessage(error, 'No se pudo actualizar el aviso.'));
+      }
+    });
+  }
+
+  reactivate(aviso: AvisoClinico): void {
+    this.runNoticeAction(aviso, this.service.cambiarEstado(aviso.id, 'PENDIENTE'),
+      'No se pudo reactivar el aviso.', updated => {
+        this.replace(updated);
+        this.toast.success('Aviso reactivado.');
+      });
+  }
+
+  delete(aviso: AvisoClinico): void {
+    const data: ConfirmDialogData = {
+      title: 'Eliminar aviso',
+      description: `El aviso «${aviso.titulo}» dejará de mostrarse en Mi día.`,
+      confirmLabel: 'Eliminar aviso',
+      onConfirm: () => this.service.eliminar(aviso.id)
+    };
+    this.dialog.open<boolean, ConfirmDialogData, ConfirmDialogComponent>(ConfirmDialogComponent, {
+      data, role: 'alertdialog', ariaLabelledBy: 'confirm-dialog-title',
+      ariaDescribedBy: 'confirm-dialog-description', ariaModal: true,
+      disableClose: true, hasBackdrop: true, backdropClass: 'clinic-confirm-backdrop'
+    }).closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
+      if (result === true) {
+        this.avisos.update(items => items.filter(item => item.id !== aviso.id));
+        this.toast.success('Aviso eliminado.');
+      }
+    });
+  }
+
   toggleClinicalDetails(avisoId: number): void {
     this.expandedClinicalDetails.update(current => {
       const updated = new Set(current);
@@ -116,13 +236,13 @@ export class ClinicaAvisosComponent {
     return this.expandedClinicalDetails().has(avisoId);
   }
 
+  isBusy(avisoId: number): boolean {
+    return this.pendingNoticeIds().has(avisoId);
+  }
+
   marcarIntentado(aviso: AvisoClinico): void {
-    this.service.marcarIntentado(aviso.id).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: updated => this.replace(updated),
-      error: error => this.actionError.set(httpErrorMessage(error, 'No se pudo registrar el intento.'))
-    });
+    this.runNoticeAction(aviso, this.service.marcarIntentado(aviso.id),
+      'No se pudo registrar el intento.');
   }
 
   contactar(aviso: AvisoClinico): void {
@@ -138,12 +258,8 @@ export class ClinicaAvisosComponent {
     if (days) {
       date.setDate(date.getDate() + days);
       const formatted = date.toISOString().slice(0, 10);
-      this.service.posponer(aviso.id, formatted).pipe(
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe({
-        next: updated => this.replace(updated),
-        error: error => this.actionError.set(httpErrorMessage(error, 'No se pudo posponer el aviso.'))
-      });
+      this.runNoticeAction(aviso, this.service.posponer(aviso.id, formatted),
+        'No se pudo posponer el aviso.');
       return;
     }
     this.postponerAvisoId.set(aviso.id);
@@ -152,16 +268,14 @@ export class ClinicaAvisosComponent {
   confirmarPosponer(): void {
     const id = this.postponerAvisoId();
     if (!id || !this.postponerFecha()) return;
-    this.service.posponer(id, this.postponerFecha()).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: updated => {
+    const aviso = this.avisos().find(item => item.id === id);
+    if (!aviso) return;
+    this.runNoticeAction(aviso, this.service.posponer(id, this.postponerFecha()),
+      'No se pudo posponer el aviso.', updated => {
         this.replace(updated);
         this.postponerAvisoId.set(null);
         this.postponerFecha.set('');
-      },
-      error: error => this.actionError.set(httpErrorMessage(error, 'No se pudo posponer el aviso.'))
-    });
+      });
   }
 
   abrirDescarte(aviso: AvisoClinico): void {
@@ -175,18 +289,17 @@ export class ClinicaAvisosComponent {
       && !window.confirm('Confirma de nuevo: ¿dar de baja por fallecimiento y cancelar avisos futuros?')) {
       return;
     }
-    this.service.cambiarEstado(
+    const aviso = this.avisos().find(item => item.id === id);
+    if (!aviso) return;
+    this.runNoticeAction(aviso, this.service.descartar(
       id,
-      'DESCARTADA',
       this.discardReason(),
       this.discardNote().trim() || undefined,
       this.discardReason() === 'FALLECIMIENTO_BAJA'
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
+    ), 'No se pudo descartar el aviso.', () => {
         this.discardAvisoId.set(null);
         this.load();
-      },
-      error: error => this.actionError.set(httpErrorMessage(error, 'No se pudo descartar el aviso.'))
+        this.toast.success('Aviso descartado.');
     });
   }
 
@@ -208,16 +321,54 @@ export class ClinicaAvisosComponent {
   }
 
   private setState(aviso: AvisoClinico, estado: EstadoAvisoClinico): void {
-    this.service.cambiarEstado(aviso.id, estado).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: updated => this.replace(updated),
-      error: error => this.actionError.set(httpErrorMessage(error, 'No se pudo actualizar el estado.'))
-    });
+    this.runNoticeAction(aviso, this.service.cambiarEstado(aviso.id, estado),
+      'No se pudo actualizar el estado.');
   }
 
   private replace(updated: AvisoClinico): void {
     this.avisos.update(current =>
       current.map(aviso => aviso.id === updated.id ? updated : aviso));
+  }
+
+  private localDate(): string {
+    const date = new Date();
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  private loadPatients(): void {
+    this.patientsLoading.set(true);
+    this.patientService.findPacientes('', 0, 100).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: page => {
+        this.patients.set(page.content);
+        this.patientsLoading.set(false);
+      },
+      error: error => {
+        this.patientsLoading.set(false);
+        this.toast.error(httpErrorMessage(error, 'No se pudo cargar el selector de pacientes.'));
+      }
+    });
+  }
+
+  private runNoticeAction(
+    aviso: AvisoClinico,
+    request: Observable<AvisoClinico>,
+    fallback: string,
+    onSuccess: (updated: AvisoClinico) => void = updated => this.replace(updated)
+  ): void {
+    if (this.isBusy(aviso.id)) return;
+    this.pendingNoticeIds.update(current => new Set(current).add(aviso.id));
+    request.pipe(
+      finalize(() => this.pendingNoticeIds.update(current => {
+        const next = new Set(current);
+        next.delete(aviso.id);
+        return next;
+      })),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: onSuccess,
+      error: error => this.actionError.set(httpErrorMessage(error, fallback))
+    });
   }
 }

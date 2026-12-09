@@ -22,6 +22,7 @@
     <a class="card" routerLink="/clinica/inventario">
       <span class="icon">▤</span><h2>Inventario</h2>
       @if (lowStockCount() !== null) { <strong>{{ lowStockCount() }} <small>bajo mínimo</small></strong> }
+      @if (inventoryError()) { <small role="status">{{ inventoryError() }}</small> }
       <span>Gestionar stock, compras y movimientos.</span>
     </a>
   </section>

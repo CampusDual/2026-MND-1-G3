@@ -11,5 +11,10 @@ public record AltaConsultaClinicaRequestDto(
         @NotNull LocalDateTime fechaConsulta,
         @Size(max = 500) String motivo,
         @Size(max = 2000) String notas,
-        LocalDate proximaVacuna
+        LocalDate proximaVacuna,
+        @Size(max = 2000) String subjective,
+        @Size(max = 2000) String objective,
+        @Size(max = 2000) String assessment,
+        @Size(max = 2000) String treatmentPlan,
+        @Size(max = 120) String veterinarianName
 ) {}

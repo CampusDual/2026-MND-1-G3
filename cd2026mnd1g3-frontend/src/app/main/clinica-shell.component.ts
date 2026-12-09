@@ -1,13 +1,90 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  LucideCalendarDays, LucideChevronDown, LucidePackage,
+  LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
+  LucidePlus, LucideStethoscope
+} from '@lucide/angular';
+import { AuthService } from '../core/auth.service';
+import { AvisoClinicoService } from '../core/aviso-clinico.service';
+import { httpErrorMessage } from '../core/http-error-message';
+import { ToastOutletComponent } from '../shared/toast-outlet/toast-outlet.component';
+import { EMPTY, catchError, startWith, switchMap } from 'rxjs';
 
-/** Marco común de navegación de las pantallas de clínica. */
+/** Marco de navegación aislado para las pantallas de clínica veterinaria. */
 @Component({
   selector: 'app-clinica-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [
+    RouterLink, RouterLinkActive, RouterOutlet,
+    ToastOutletComponent,
+    LucideCalendarDays, LucideChevronDown, LucidePackage,
+    LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
+    LucidePlus, LucideStethoscope
+  ],
   templateUrl: './clinica-shell.component.html',
   styleUrl: './clinica-shell.component.scss'
 })
-export class ClinicaShellComponent {}
+export class ClinicaShellComponent {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly avisos = inject(AvisoClinicoService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly sidebarCollapsed = signal(false);
+  readonly mobileDrawerOpen = signal(false);
+  readonly userMenuOpen = signal(false);
+  readonly pendingToday = signal<number | null>(null);
+  readonly dailyCountError = signal('');
+  readonly todayLabel = new Intl.DateTimeFormat('es-ES', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  }).format(new Date()).replace(/^./u, letter => letter.toLocaleUpperCase('es-ES'));
+
+  constructor() {
+    this.avisos.changes.pipe(
+      startWith(undefined),
+      switchMap(() => this.avisos.countPendingToday().pipe(catchError(error => {
+        this.dailyCountError.set(httpErrorMessage(error, 'No se pudo cargar el contador de avisos.'));
+        return EMPTY;
+      }))),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: result => {
+        this.pendingToday.set(result.pendingToday);
+        this.dailyCountError.set('');
+      },
+      error: error => {
+        this.dailyCountError.set(httpErrorMessage(error, 'No se pudo cargar el contador de avisos.'));
+      }
+    });
+  }
+
+  toggleSidebar(): void {
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      this.mobileDrawerOpen.update(open => !open);
+      return;
+    }
+    this.sidebarCollapsed.update(collapsed => !collapsed);
+  }
+
+  closeDrawer(): void {
+    this.mobileDrawerOpen.set(false);
+  }
+
+  toggleUserMenu(): void {
+    this.userMenuOpen.update(open => !open);
+  }
+
+  logout(): void {
+    this.auth.logout();
+    void this.router.navigate(['/login']);
+  }
+
+  @HostListener('document:keydown.escape')
+  closeTransientMenus(): void {
+    this.mobileDrawerOpen.set(false);
+    this.userMenuOpen.set(false);
+  }
+}

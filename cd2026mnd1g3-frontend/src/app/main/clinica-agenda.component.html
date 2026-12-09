@@ -1,0 +1,73 @@
+<main class="agenda-page">
+  <header class="agenda-header">
+    <div><span class="eyebrow">VETCONTROL · CLÍNICA</span><h1>Agenda</h1><p>Citas y próximas visitas de la clínica.</p></div>
+    <button class="primary" type="button" (click)="openCreate()">+ Nueva cita</button>
+  </header>
+  <nav class="filters" aria-label="Filtrar citas">
+    <button type="button" [class.active]="filter() === 'ALL'" (click)="filter.set('ALL')">Todas</button>
+    <button type="button" [class.active]="filter() === 'SCHEDULED'" (click)="filter.set('SCHEDULED')">Programadas</button>
+    <button type="button" [class.active]="filter() === 'COMPLETED'" (click)="filter.set('COMPLETED')">Completadas</button>
+    <button type="button" [class.active]="filter() === 'CANCELLED'" (click)="filter.set('CANCELLED')">Canceladas</button>
+  </nav>
+  @if (loading()) {
+    <section class="loading" role="status"><i></i><i></i><i></i></section>
+  } @else if (error()) {
+    <section class="empty error" role="alert"><p>{{ error() }}</p><button type="button" (click)="retry()">Reintentar</button></section>
+  } @else if (visibleAppointments().length === 0) {
+    <section class="empty"><strong>No hay citas en este periodo.</strong><span>Programa una cita para añadirla a la agenda.</span>
+      <button class="primary" type="button" (click)="openCreate()">Crear cita</button></section>
+  } @else {
+    <section class="appointment-list">
+      @for (appointment of visibleAppointments(); track appointment.id) {
+        <article class="appointment">
+          <div class="date"><strong>{{ appointment.startsAt | date:'dd' }}</strong><span>{{ monthLabel(appointment.startsAt) }}</span></div>
+          <div class="appointment-copy">
+            <h2>{{ appointment.title }}</h2><p>{{ appointment.patientName }} · {{ appointment.startsAt | date:'dd/MM/yyyy HH:mm' }}
+              @if (appointment.endsAt) { – {{ appointment.endsAt | date:'HH:mm' }} }</p>
+            @if (appointment.notes) { <small>{{ appointment.notes }}</small> }
+          </div>
+          <span class="status" [class]="appointment.status">{{ appointment.status === 'SCHEDULED' ? 'Programada' : appointment.status === 'COMPLETED' ? 'Completada' : 'Cancelada' }}</span>
+          <div class="actions">
+            <button type="button" [disabled]="busyAppointmentId() !== null" (click)="openEdit(appointment)">Editar</button>
+            @if (appointment.status === 'SCHEDULED') {
+              <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'COMPLETED')">Completar</button>
+              <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'CANCELLED')">Cancelar</button>
+            } @else if (appointment.status === 'CANCELLED') {
+              <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'SCHEDULED')">Reactivar</button>
+            }
+            <button class="delete" type="button" [disabled]="busyAppointmentId() !== null" (click)="delete(appointment)">Eliminar</button>
+          </div>
+        </article>
+      }
+    </section>
+  }
+
+  @if (formOpen()) {
+    <div class="drawer-backdrop" role="presentation" (click)="closeForm()">
+      <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="appointment-title" (click)="$event.stopPropagation()">
+        <header><div><h2 id="appointment-title">{{ editingId() ? 'Editar cita' : 'Nueva cita' }}</h2><p>Actualiza todos los datos de la visita.</p></div>
+          <button type="button" aria-label="Cerrar" (click)="closeForm()">×</button></header>
+        <form [formGroup]="form" (ngSubmit)="save()">
+          <div class="drawer-body">
+            <label>Paciente
+              <select formControlName="patientId" [disabled]="patientsLoading()">
+                <option [ngValue]="null">{{ patientsLoading() ? 'Cargando pacientes…' : 'Selecciona un paciente' }}</option>
+                @for (patient of patients(); track patient.id) { <option [ngValue]="patient.id">{{ patient.nombre }}</option> }
+              </select>
+            </label>
+            <label>Motivo o título<input formControlName="title" maxlength="150"></label>
+            <label>Inicio<input type="datetime-local" formControlName="startsAt"></label>
+            <label>Fin (opcional)<input type="datetime-local" formControlName="endsAt"></label>
+            <label>Estado<select formControlName="status">
+              <option value="SCHEDULED">Programada</option><option value="COMPLETED">Completada</option><option value="CANCELLED">Cancelada</option>
+            </select></label>
+            <label>Notas<textarea formControlName="notes" rows="4" maxlength="2000"></textarea></label>
+            @if (formError()) { <p class="form-error" role="alert">{{ formError() }}</p> }
+          </div>
+          <footer><button class="primary" type="submit" [disabled]="saving() || patientsLoading()">
+            {{ saving() ? 'Guardando…' : 'Guardar cita' }}</button></footer>
+        </form>
+      </aside>
+    </div>
+  }
+</main>

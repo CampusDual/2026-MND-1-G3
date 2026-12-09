@@ -55,6 +55,19 @@ public class AvisoClinicoEntity {
     private boolean canceladoPorBaja;
     @Column(nullable = false)
     private boolean activo = true;
+    @Column(nullable = false)
+    private boolean deleted;
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+    @Column(name = "alert_status", nullable = false, length = 30)
+    private String alertStatus = "ACTIVE";
+    @Column(name = "discard_reason", length = 255)
+    private String discardReason;
+    @Column(name = "discarded_at")
+    private LocalDateTime discardedAt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vaccine_id")
+    private VacunaClinicaEntity vaccine;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -94,4 +107,16 @@ public class AvisoClinicoEntity {
     public void setCanceladoPorBaja(boolean canceladoPorBaja) { this.canceladoPorBaja = canceladoPorBaja; }
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
+    public boolean isDeleted() { return deleted; }
+    public void setDeleted(boolean deleted) { this.deleted = deleted; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
+    public String getAlertStatus() { return alertStatus; }
+    public void setAlertStatus(String alertStatus) { this.alertStatus = alertStatus; }
+    public String getDiscardReason() { return discardReason; }
+    public void setDiscardReason(String discardReason) { this.discardReason = discardReason; }
+    public LocalDateTime getDiscardedAt() { return discardedAt; }
+    public void setDiscardedAt(LocalDateTime discardedAt) { this.discardedAt = discardedAt; }
+    public VacunaClinicaEntity getVaccine() { return vaccine; }
+    public void setVaccine(VacunaClinicaEntity vaccine) { this.vaccine = vaccine; }
 }

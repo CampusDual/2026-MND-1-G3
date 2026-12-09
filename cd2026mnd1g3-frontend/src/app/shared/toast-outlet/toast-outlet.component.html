@@ -1,0 +1,8 @@
+@if (toastService.current(); as toast) {
+  <div class="toast" [class.error]="toast.kind === 'error'"
+    [attr.role]="toast.kind === 'error' ? 'alert' : 'status'"
+    [attr.aria-live]="toast.kind === 'error' ? 'assertive' : 'polite'">
+    <span>{{ toast.message }}</span>
+    <button type="button" aria-label="Cerrar aviso" (click)="toastService.dismiss()">×</button>
+  </div>
+}

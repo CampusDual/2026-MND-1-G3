@@ -1,86 +1,154 @@
 <main class="clinic-page">
   <header class="clinic-header">
     <div>
-      <span class="eyebrow">VETCONTROL · INVENTARIO CLÍNICO</span>
-      <h1>Inventario</h1>
-      <p>Existencias por lote y trazabilidad de movimientos.</p>
+      <span class="eyebrow">VETCONTROL · CLÍNICA</span>
+      <h1>Inventario de medicamentos</h1>
+      <p>{{ counts().total }} medicamentos · {{ counts().low }} bajo mínimo · {{ counts().out }} sin stock · {{ counts().incomplete }} por completar</p>
     </div>
+    <app-medication-picker (picked)="chooseMedication($event)" />
   </header>
 
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-  @if (loading()) { <p role="status">Cargando inventario…</p> }
-
-  <section class="inventory-grid">
-    <article class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">COMPRA</span><h2>Entrada de lote</h2></div></div>
-      <form (ngSubmit)="registerPurchaseEntry()">
-        <label>Lote existente
-          <select [ngModel]="entryLotId()" (ngModelChange)="entryLotId.set($event)" name="entryLotId">
-            <option [ngValue]="null">Selecciona lote</option>
-            @for (lot of lotes(); track lot.id) {
-              <option [ngValue]="lot.id">{{ lot.numeroLote }} · {{ lot.proveedor }}</option>
-            }
-          </select>
-        </label>
-        <label>Cantidad recibida
-          <input type="number" min="0.01" step="0.01" [ngModel]="entryQuantity()"
-            (ngModelChange)="entryQuantity.set($event)" name="entryQuantity">
-        </label>
-        <button class="primary-button" type="submit">Registrar ENTRADA_COMPRA</button>
-      </form>
-    </article>
-
-    <article class="panel stock-panel">
-      <div class="panel-heading"><div><span class="eyebrow">STOCK ACTUAL</span><h2>Medicamentos y lotes</h2></div></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Medicamento</th><th>PRAN</th><th>Stock</th><th>Lotes</th></tr></thead>
-          <tbody>
-            @for (medication of medicamentos(); track medication.id) {
-              <tr>
-                <td><strong>{{ medication.nombreComercial }}</strong><small>{{ medication.principioActivo }}</small></td>
-                <td>{{ medication.categoriaPran }}</td>
-                <td [class.low-stock]="stockOfMedication(medication.id) < medication.stockMinimoAlerta">
-                  {{ stockOfMedication(medication.id) }}
-                </td>
-                <td>
-                  @for (lot of lotes(); track lot.id) {
-                    @if (lot.medicamentoId === medication.id) {
-                      <span class="lot">{{ lot.numeroLote }} ({{ stockOfLot(lot.id) }})</span>
-                    }
-                  }
-                </td>
-              </tr>
-            } @empty {
-              <tr><td colspan="4">No hay medicamentos disponibles.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </article>
+  <section class="inventory-toolbar" aria-label="Filtros de inventario">
+    <label class="search-label">Filtrar medicamentos
+      <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Nombre del medicamento">
+    </label>
+    <div class="filter-pills">
+      <button type="button" [class.active]="filter() === 'ALL'" (click)="filter.set('ALL')">Todos <span>{{ counts().total }}</span></button>
+      <button type="button" [class.active]="filter() === 'low'" (click)="filter.set('low')">Bajo mínimo <span>{{ counts().low }}</span></button>
+      <button type="button" [class.active]="filter() === 'out'" (click)="filter.set('out')">Sin stock <span>{{ counts().out }}</span></button>
+      <button type="button" [class.active]="filter() === 'incomplete'" (click)="filter.set('incomplete')">Por completar <span>{{ counts().incomplete }}</span></button>
+    </div>
   </section>
 
-  <article class="panel ledger-panel">
-    <div class="panel-heading"><div><span class="eyebrow">LIBRO MAYOR</span><h2>Movimientos inmutables</h2></div></div>
+  @if (loading()) {
+    <section class="loading-state" role="status" aria-label="Cargando inventario"><span></span><i></i><i></i></section>
+  } @else if (error()) {
+    <section class="empty-state error-state" role="alert"><p>{{ error() }}</p><button type="button" (click)="load()">Reintentar</button></section>
+  } @else if (filtered().length === 0) {
+    <section class="empty-state">
+      <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg>
+      <strong>{{ medications().length ? 'No hay resultados para este filtro.' : 'Todavía no hay medicamentos.' }}</strong>
+      <span>Busca un medicamento para añadirlo al catálogo clínico.</span>
+      @if (medications().length > 0) { <button type="button" (click)="filter.set('ALL'); search.set('')">Ver todos</button> }
+    </section>
+  } @else {
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ID</th><th>Fecha</th><th>Tipo</th><th>Lote</th><th>Cantidad</th><th>Animal / explotación</th></tr></thead>
+        <thead><tr><th>Medicamento</th><th>Unidad</th><th>Stock</th><th>Mínimo</th><th>Precio</th><th>Estado</th><th></th></tr></thead>
         <tbody>
-          @for (movement of movimientos(); track movement.id) {
-            <tr>
-              <td>{{ movement.id }}</td>
-              <td>{{ movement.fechaHora | date:'dd/MM/yyyy HH:mm' }}</td>
-              <td><span class="status">{{ movement.tipoMovimiento }}</span></td>
-              <td>{{ loteNumber(movement.loteStockId) }}</td>
-              <td [class.out]="movement.cantidad < 0">{{ movement.cantidad }}</td>
-              <td>{{ movement.animalId ? 'Referencia clínica ' + movement.animalId : 'Sin paciente' }} ·
-                {{ movement.explotacionId ? 'Explotación ' + movement.explotacionId : 'Sin explotación' }}</td>
+          @for (medication of filtered(); track medication.id) {
+            <tr [id]="'medication-' + medication.id" [class.expanded]="expandedId() === medication.id">
+              <td>
+                @if (isEditing(medication, 'name')) {
+                  <input class="cell-input" [ngModel]="editValue()" (ngModelChange)="editValue.set($event)"
+                    (blur)="saveEdit(medication)" (keydown.enter)="saveEdit(medication); $event.preventDefault()"
+                    (keydown.escape)="cancelEdit()">
+                } @else {
+                  <button class="cell-value name-value" type="button" (click)="startEdit(medication, 'name')">{{ medication.name }}</button>
+                }
+              </td>
+              <td>
+                @if (isEditing(medication, 'unit')) {
+                  <select class="cell-input" [ngModel]="editValue()" (ngModelChange)="editValue.set($event)"
+                    (blur)="saveEdit(medication)" (keydown.escape)="cancelEdit()">
+                    @for (unit of units; track unit) { <option [value]="unit">{{ unit }}</option> }
+                  </select>
+                } @else {
+                  <button class="cell-value" type="button" (click)="startEdit(medication, 'unit')">{{ medication.unit }}</button>
+                }
+              </td>
+              <td [class.negative]="medication.stock !== null && medication.stock < 0">
+                @if (isEditing(medication, 'stock')) {
+                  <input class="cell-input" inputmode="decimal" placeholder="Sin controlar" [ngModel]="editValue()"
+                    (ngModelChange)="editValue.set($event)" (blur)="saveEdit(medication)"
+                    (keydown.enter)="saveEdit(medication); $event.preventDefault()" (keydown.escape)="cancelEdit()">
+                } @else {
+                  <button class="cell-value numeric" type="button" (click)="startEdit(medication, 'stock')">
+                    {{ medication.stock === null ? 'Sin controlar' : (medication.stock | number:'1.0-2') }}
+                  </button>
+                }
+              </td>
+              <td>
+                @if (isEditing(medication, 'minStock')) {
+                  <input class="cell-input" inputmode="decimal" placeholder="—" [ngModel]="editValue()"
+                    (ngModelChange)="editValue.set($event)" (blur)="saveEdit(medication)"
+                    (keydown.enter)="saveEdit(medication); $event.preventDefault()" (keydown.escape)="cancelEdit()">
+                } @else {
+                  <button class="cell-value numeric" type="button" (click)="startEdit(medication, 'minStock')">
+                    {{ medication.minStock === null ? '—' : (medication.minStock | number:'1.0-2') }}
+                  </button>
+                }
+              </td>
+              <td>
+                @if (isEditing(medication, 'price')) {
+                  <input class="cell-input" inputmode="decimal" placeholder="Por completar" [ngModel]="editValue()"
+                    (ngModelChange)="editValue.set($event)" (blur)="saveEdit(medication)"
+                    (keydown.enter)="saveEdit(medication); $event.preventDefault()" (keydown.escape)="cancelEdit()">
+                } @else {
+                  <button class="cell-value numeric" type="button" (click)="startEdit(medication, 'price')">
+                    {{ medication.price === null ? 'Por completar' : (medication.price | currency:'EUR':'symbol':'1.2-2':'es-ES') }}
+                  </button>
+                }
+              </td>
+              <td><span class="state" [class]="medication.state">{{ stateLabel(medication.state) }}</span>
+                @if (medication.price === null) { <span class="state incomplete">Por completar</span> }
+              </td>
+              <td><button class="expand-button" type="button" [attr.aria-expanded]="expandedId() === medication.id"
+                [attr.aria-label]="expandedId() === medication.id ? 'Cerrar detalles' : 'Abrir detalles'"
+                (click)="toggleDetails(medication)">
+                @if (expandedId() === medication.id) { <svg lucideChevronDown aria-hidden="true" [strokeWidth]="1.75"></svg> }
+                @else { <svg lucideChevronRight aria-hidden="true" [strokeWidth]="1.75"></svg> }
+              </button></td>
             </tr>
-          } @empty {
-            <tr><td colspan="6">No hay movimientos registrados.</td></tr>
+            @if (expandedId() === medication.id) {
+              <tr class="details-row"><td colspan="7">
+                <div class="details-grid">
+                  <section class="detail-block">
+                    <h2>Entrada de stock</h2>
+                    <form (ngSubmit)="receive(medication)">
+                      <label>Cantidad
+                        <input type="text" inputmode="decimal" [ngModel]="entryQty()"
+                          (ngModelChange)="entryQty.set($event)" name="entryQty">
+                      </label>
+                      <button type="submit" [disabled]="busy()">Añadir</button>
+                    </form>
+                  </section>
+                  <section class="detail-block movements-block">
+                    <h2>Últimos movimientos</h2>
+                    @if (movementLoading()) { <p role="status">Cargando movimientos…</p> }
+                    @else if (movements().length === 0) { <p>Sin movimientos registrados.</p> }
+                    @else {
+                      @for (movement of movements(); track movement.id) {
+                        <div class="movement">
+                          <span><strong>{{ formatDelta(movement.delta) }}</strong> {{ movementLabel(movement) }}
+                            · {{ movement.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+                          <button type="button" [disabled]="busy()" (click)="undo(movement)">
+                            <svg lucideUndo2 aria-hidden="true" [strokeWidth]="1.75"></svg>Deshacer
+                          </button>
+                        </div>
+                      }
+                    }
+                  </section>
+                  <section class="detail-block merge-block">
+                    <h2>¿Está duplicado?</h2>
+                    <label>Fusionar con…
+                      <select [ngModel]="mergeTargetId()" (ngModelChange)="mergeTargetId.set($event)" name="mergeTarget">
+                        <option [ngValue]="null">Selecciona medicamento</option>
+                        @for (target of medications(); track target.id) {
+                          @if (target.id !== medication.id) { <option [ngValue]="target.id">{{ target.name }}</option> }
+                        }
+                      </select>
+                    </label>
+                    <button type="button" [disabled]="!mergeTargetId() || busy()" (click)="merge(medication)">Fusionar</button>
+                  </section>
+                </div>
+              </td></tr>
+            }
           }
         </tbody>
       </table>
     </div>
-  </article>
+  }
+  @if (validationError()) { <p class="validation-message" role="alert">{{ validationError() }}</p> }
+  <p class="help-text">Haz clic en cualquier celda para editarla. Deja el stock vacío para no controlarlo. El stock puede quedar en negativo: nunca bloquea el uso.</p>
 </main>

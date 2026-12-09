@@ -28,7 +28,7 @@ public class RestExceptionHandler {
      * @return respuesta HTTP 404
      */
     @ExceptionHandler({UserNotFoundException.class, ResourceNotFoundException.class})
-    public ResponseEntity<Map<String, Object>> handleUserNotFound(UserNotFoundException exception) {
+    public ResponseEntity<Map<String, Object>> handleUserNotFound(RuntimeException exception) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 

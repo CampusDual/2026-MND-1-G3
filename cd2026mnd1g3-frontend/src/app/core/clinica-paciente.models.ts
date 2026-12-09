@@ -36,6 +36,30 @@ export interface PacienteClinica {
   notaBanderas?: string;
   estadoPaciente: EstadoPaciente;
   propietario: PropietarioClinica;
+  fallecido: boolean;
+  alertasClinicas: AlertaClinica[];
+}
+
+export interface AlertaClinica {
+  id: number;
+  alertKey: string;
+  label: string;
+}
+
+export interface PropietarioDirectory {
+  ownerId: number;
+  firstName: string;
+  lastName: string;
+  nationalId?: string;
+  phone: string;
+  email?: string;
+  pets: Array<{ patientId: number; name: string; deceased: boolean }>;
+}
+
+export interface ClinicPatientCounts {
+  all: number;
+  withAlerts: number;
+  deceased: number;
 }
 
 export interface AltaPropietarioRequest {
@@ -67,6 +91,13 @@ export interface AltaPacienteRequest {
   notaBanderas?: string;
 }
 
+export interface UpdatePatientRequest {
+  breed?: string;
+  microchip?: string;
+  sterilization: EstadoEsterilizacion;
+  weight?: number;
+}
+
 export interface AltaPacienteResponse {
   paciente: PacienteClinica;
   propietario: PropietarioClinica;
@@ -95,6 +126,11 @@ export interface ConsultaClinica {
   motivo?: string;
   notas?: string;
   proximaVacuna?: string;
+  subjective?: string;
+  objective?: string;
+  assessment?: string;
+  treatmentPlan?: string;
+  veterinarianName?: string;
 }
 
 export interface AltaConsultaClinicaRequest {
@@ -103,6 +139,38 @@ export interface AltaConsultaClinicaRequest {
   motivo?: string;
   notas?: string;
   proximaVacuna?: string;
+  subjective?: string;
+  objective?: string;
+  assessment?: string;
+  treatmentPlan?: string;
+  veterinarianName?: string;
+}
+
+export interface ConsultaSoap {
+  id: number;
+  patientId: number;
+  vetId?: number;
+  vetName?: string;
+  consultationDate: string;
+  weightKg?: number;
+  subjective?: string;
+  objective?: string;
+  analysis?: string;
+  plan?: string;
+}
+
+export interface CreateConsultaSoapRequest {
+  vetId?: number;
+  weightKg?: number;
+  subjective?: string;
+  objective?: string;
+  analysis?: string;
+  plan?: string;
+}
+
+export interface Veterinarian {
+  vetId: number;
+  fullName: string;
 }
 
 export interface RecetaClinica {

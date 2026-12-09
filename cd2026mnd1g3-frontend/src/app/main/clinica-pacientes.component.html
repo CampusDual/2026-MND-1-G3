@@ -1,60 +1,197 @@
 <main class="patients-page">
   <header class="page-header">
     <div>
-      <span class="eyebrow">VETCONTROL · CLÍNICAS</span>
-      <h1>Pacientes</h1>
-      <p>Busca una mascota para consultar su ficha clínica.</p>
+      <span class="eyebrow">CLÍNICA VETERINARIA</span>
+      <h1>Pacientes y tutores</h1>
+      <p>Consulta y gestiona los pacientes de la clínica.</p>
     </div>
+    <a class="primary-link" routerLink="/clinica/pacientes/nueva">
+      <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg>
+      Alta de paciente
+    </a>
   </header>
 
-  <section class="directory">
-    <label for="patient-search">Buscar por nombre de mascota</label>
-    <input id="patient-search" type="search" [formControl]="search" placeholder="Escribe el nombre">
+  <section class="directory" aria-label="Directorio de pacientes y tutores">
+    <div class="toolbar">
+      <div class="segmented" role="tablist" aria-label="Directorio">
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'patients'"
+          [class.selected]="tab() === 'patients'" (click)="selectTab('patients')">Pacientes</button>
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'owners'"
+          [class.selected]="tab() === 'owners'" (click)="selectTab('owners')">Tutores</button>
+      </div>
+      @if (tab() === 'patients') {
+        <div class="filters" aria-label="Filtros de pacientes">
+          <button type="button" [class.selected]="filter() === 'all'" (click)="selectFilter('all')">
+            Todos <span>{{ counts()?.all ?? '—' }}</span>
+          </button>
+          <button type="button" [class.selected]="filter() === 'alerts'" (click)="selectFilter('alerts')">
+            Con alertas <span>{{ counts()?.withAlerts ?? '—' }}</span>
+          </button>
+          <button type="button" [class.selected]="filter() === 'deceased'" (click)="selectFilter('deceased')">
+            Fallecidos <span>{{ counts()?.deceased ?? '—' }}</span>
+          </button>
+          <button type="button" class="advanced-toggle" [attr.aria-expanded]="showAdvancedFilters()"
+            (click)="toggleAdvancedFilters()">
+            <svg lucideSettings2 aria-hidden="true" [strokeWidth]="1.75"></svg>
+            Filtros
+          </button>
+        </div>
+      }
+    </div>
 
-    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-    @if (loading()) {
-      <p class="status" role="status">Cargando pacientes…</p>
-    } @else {
+    @if (tab() === 'patients') {
+      <div class="patient-toolbar">
+        <label class="search-field">
+          <span class="visually-hidden">Buscar pacientes por nombre</span>
+          <svg lucideSearch aria-hidden="true" [strokeWidth]="1.75"></svg>
+          <input type="search" [formControl]="search" placeholder="Buscar por nombre de mascota">
+        </label>
+        @if (showAdvancedFilters()) {
+          <div class="advanced-filters">
+            <label>Especie
+              <select [formControl]="speciesFilter">
+                <option value="">Todas</option>
+                <option value="PERRO">Perro</option>
+                <option value="GATO">Gato</option>
+                <option value="PAJARO">Pájaro</option>
+                <option value="OTRO">Otro</option>
+              </select>
+            </label>
+            <label>Raza
+              <select [formControl]="breedFilter" [disabled]="!speciesFilter.value">
+                <option value="">Todas las razas</option>
+                @for (breed of breeds(); track breed) {
+                  <option [value]="breed">{{ breed }}</option>
+                }
+              </select>
+            </label>
+            <label class="checkbox-filter">
+              <input type="checkbox" [checked]="withoutMicrochip()" (change)="toggleWithoutMicrochip($event)">
+              Sin microchip
+            </label>
+          </div>
+        }
+      </div>
+
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Nombre</th><th>Especie / raza</th><th>Propietario</th><th>Teléfono</th><th>Banderas clínicas</th></tr>
+            <tr>
+              <th>Paciente</th><th>Edad</th><th>Microchip</th><th>Tutor</th><th>Alertas</th>
+            </tr>
           </thead>
           <tbody>
-            @for (patient of patients(); track patient.id) {
-              <tr tabindex="0" (click)="openPatient(patient.id)"
-                (keydown.enter)="openPatient(patient.id)" (keydown.space)="openPatient(patient.id); $event.preventDefault()">
-                <td><a [routerLink]="['/clinica/pacientes', patient.id]" (click)="$event.stopPropagation()">{{ patient.nombre }}</a></td>
-                <td>{{ patient.especie }} / {{ patient.raza || 'Sin raza indicada' }}</td>
-                <td>{{ patient.propietario.nombre }} {{ patient.propietario.apellidos }}</td>
-                <td>{{ patient.propietario.telefono }}</td>
-                <td class="flags">
-                  @if (patient.alergias) { <span>Alergias</span> }
-                  @if (patient.manejoNervioso) { <span>Manejo nervioso</span> }
-                  @if (patient.patologiaCronica) { <span>Patología crónica</span> }
-                  @if (!patient.alergias && !patient.manejoNervioso && !patient.patologiaCronica) { <span>Sin banderas</span> }
-                </td>
-              </tr>
-            } @empty {
-              <tr><td colspan="5" class="empty">
-                @if (search.value.trim()) {
-                  No se encontraron pacientes con ese nombre.
-                } @else {
-                  <strong>Aún no hay pacientes.</strong>
-                  <a class="empty-action" routerLink="/clinica/pacientes/nueva">Dar de alta la primera mascota</a>
-                }
+            @if (loading()) {
+              @for (row of [1, 2, 3, 4]; track row) {
+                <tr class="skeleton-row" aria-hidden="true">
+                  <td><span></span><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td>
+                </tr>
+              }
+            } @else if (error()) {
+              <tr><td class="empty-state" colspan="5">
+                <p role="alert">{{ error() }}</p>
+                <button type="button" class="secondary-button" (click)="retry()">Reintentar</button>
               </td></tr>
+            } @else {
+              @for (patient of patients(); track patient.id) {
+                <tr class="patient-row" [class.deceased]="patient.fallecido" tabindex="0"
+                  (click)="openPatient(patient.id)"
+                  (keydown.enter)="openPatient(patient.id)"
+                  (keydown.space)="openPatient(patient.id); $event.preventDefault()">
+                  <td>
+                    <div class="patient-cell">
+                      <span class="species-icon" aria-hidden="true">
+                        @switch (patient.especie) {
+                          @case ('PERRO') { <svg lucideDog [strokeWidth]="1.75"></svg> }
+                          @case ('GATO') { <svg lucideCat [strokeWidth]="1.75"></svg> }
+                          @case ('PAJARO') { <svg lucideBird [strokeWidth]="1.75"></svg> }
+                          @default { <svg lucideRabbit [strokeWidth]="1.75"></svg> }
+                        }
+                      </span>
+                      <span class="patient-name">
+                        <strong>{{ patient.nombre }}</strong>
+                        @if (patient.fallecido) { <span class="status-chip">Fallecido</span> }
+                        <small>{{ speciesLabel(patient.especie) }} · {{ patient.raza || 'Sin raza' }}</small>
+                      </span>
+                    </div>
+                  </td>
+                  <td class="numeric">{{ age(patient) }}</td>
+                  <td class="numeric">{{ patient.microchip || '—' }}</td>
+                  <td>
+                    <strong>{{ patient.propietario.nombre }} {{ patient.propietario.apellidos }}</strong>
+                    <small>{{ patient.propietario.telefono }}</small>
+                  </td>
+                  <td class="alert-cell">
+                    @for (alert of patient.alertasClinicas; track alert.id) {
+                      <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>{{ alert.label }}</span>
+                    }
+                    @if (patient.alergias) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Alergias</span> }
+                    @if (patient.manejoNervioso) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Manejo especial</span> }
+                    @if (patient.patologiaCronica) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Patología crónica</span> }
+                    @if (!patient.alertasClinicas.length && !patient.alergias && !patient.manejoNervioso && !patient.patologiaCronica && !patient.notaBanderas) { <span class="no-alert">—</span> }
+                    @if (patient.notaBanderas) { <span class="danger-chip">{{ patient.notaBanderas }}</span> }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td class="empty-state" colspan="5">
+                  <strong>{{ filter() === 'deceased' ? 'No hay pacientes fallecidos.' : 'No hay pacientes que coincidan.' }}</strong>
+                  @if (filter() === 'all' && !search.value.trim()) {
+                    <a routerLink="/clinica/pacientes/nueva">Dar de alta el primer paciente</a>
+                  }
+                </td></tr>
+              }
             }
           </tbody>
         </table>
       </div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tutor</th><th>Contacto</th><th>Mascotas</th></tr></thead>
+          <tbody>
+            @if (loading()) {
+              @for (row of [1, 2, 3, 4]; track row) {
+                <tr class="skeleton-row" aria-hidden="true"><td><i></i></td><td><i></i></td><td><i></i></td></tr>
+              }
+            } @else if (error()) {
+              <tr><td class="empty-state" colspan="3">
+                <p role="alert">{{ error() }}</p>
+                <button type="button" class="secondary-button" (click)="retry()">Reintentar</button>
+              </td></tr>
+            } @else {
+              @for (owner of owners(); track owner.ownerId) {
+                <tr>
+                  <td><strong>{{ owner.firstName }} {{ owner.lastName }}</strong><small>{{ owner.nationalId || 'Sin DNI' }}</small></td>
+                  <td><strong>{{ owner.phone }}</strong><small>{{ owner.email || '—' }}</small></td>
+                  <td class="pet-chips">
+                    @for (pet of owner.pets; track pet.patientId) {
+                      <a [routerLink]="['/clinica/pacientes', pet.patientId]" (click)="$event.stopPropagation()">
+                        {{ pet.name }}{{ pet.deceased ? ' †' : '' }}
+                      </a>
+                    } @empty { <span>Sin pacientes</span> }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td class="empty-state" colspan="3">No hay tutores registrados.</td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (!loading() && !error()) {
       <footer class="pagination">
-        <span>{{ totalElements() }} pacientes · página {{ totalPages() ? page() + 1 : 0 }} de {{ totalPages() }}</span>
+        <span>{{ totalElements() }} {{ tab() === 'owners' ? 'tutores' : 'pacientes' }}
+          · página {{ totalPages() ? page() + 1 : 0 }} de {{ totalPages() }}</span>
         <div>
           <button type="button" [disabled]="page() === 0" (click)="setPage(page() - 1)">Anterior</button>
           <button type="button" [disabled]="page() + 1 >= totalPages()" (click)="setPage(page() + 1)">Siguiente</button>
         </div>
       </footer>
+    }
+    @if (tab() === 'owners') {
+      <p class="billing-note">El saldo pendiente se mostrará cuando el módulo de cobros esté disponible.</p>
     }
   </section>
 </main>

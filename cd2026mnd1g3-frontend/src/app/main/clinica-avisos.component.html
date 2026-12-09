@@ -12,6 +12,11 @@
       Agrupar por propietario
     </label>
   </section>
+  <nav class="status-filters" aria-label="Filtrar avisos">
+    <button type="button" [class.active]="statusFilter() === 'ACTIVE'" (click)="setStatusFilter('ACTIVE')">Avisos activos</button>
+    <button type="button" [class.active]="statusFilter() === 'DISCARDED'" (click)="setStatusFilter('DISCARDED')">Descartados</button>
+    <button type="button" [class.active]="statusFilter() === 'COMPLETED'" (click)="setStatusFilter('COMPLETED')">Completados</button>
+  </nav>
 
   @if (actionError()) {
     <section class="message error" role="alert">
@@ -71,7 +76,7 @@
   <div class="notice-main">
     <span class="category">{{ aviso.categoria }}</span>
     <h3>{{ aviso.nombrePaciente }} · {{ aviso.titulo }}</h3>
-    <p>{{ aviso.fechaObjetivo }} · {{ aviso.estado }} · {{ aviso.intentos }} intentos</p>
+    <p>{{ aviso.fechaObjetivo | date:'dd/MM/yyyy' }} · {{ aviso.estado }} · {{ aviso.intentos }} intentos</p>
     <button class="detail-toggle" type="button" [attr.aria-expanded]="clinicalDetailsExpanded(aviso.id)"
       (click)="toggleClinicalDetails(aviso.id)">
       {{ clinicalDetailsExpanded(aviso.id) ? 'Ocultar detalle clínico' : 'Ver detalle clínico' }}
@@ -85,13 +90,20 @@
     <button type="button" (click)="copyText(aviso)">Copiar texto listo</button>
     <button type="button" (click)="call(aviso)">Llamar</button>
     <button type="button" (click)="email(aviso)">Email</button>
-    <button type="button" (click)="marcarIntentado(aviso)">Intentado</button>
-    <button type="button" (click)="contactar(aviso)">Contactado</button>
-    <button type="button" (click)="cita(aviso)">Dar cita</button>
-    <button type="button" (click)="posponer(aviso, 3)">+3 días</button>
-    <button type="button" (click)="posponer(aviso, 7)">+7 días</button>
-    <button type="button" (click)="posponer(aviso)">Fecha concreta</button>
-    <button type="button" (click)="abrirDescarte(aviso)">Descartar</button>
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="marcarIntentado(aviso)">Intentado</button>
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="contactar(aviso)">Contactado</button>
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="cita(aviso)">Dar cita</button>
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="posponer(aviso, 3)">+3 días</button>
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="posponer(aviso, 7)">+7 días</button>
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="posponer(aviso)">Fecha concreta</button>
+    @if (aviso.alertStatus === 'ACTIVE') {
+      <button type="button" [disabled]="isBusy(aviso.id)" (click)="openEdit(aviso)">Editar</button>
+      <button type="button" [disabled]="isBusy(aviso.id)" (click)="abrirDescarte(aviso)">Descartar</button>
+    } @else {
+      <button type="button" [disabled]="isBusy(aviso.id)" (click)="reactivate(aviso)">Reactivar</button>
+      <button type="button" [disabled]="isBusy(aviso.id)" (click)="openEdit(aviso)">Editar</button>
+    }
+    <button type="button" [disabled]="isBusy(aviso.id)" (click)="delete(aviso)">Eliminar</button>
     <a [routerLink]="['/clinica/pacientes', aviso.pacienteId]">Abrir ficha</a>
   </div>
 </ng-template>
@@ -101,7 +113,7 @@
     <section role="dialog" aria-modal="true" aria-label="Posponer aviso">
       <h2>Posponer aviso</h2>
       <input type="date" [ngModel]="postponerFecha()" (ngModelChange)="postponerFecha.set($event)">
-      <div><button type="button" (click)="postponerAvisoId.set(null)">Cancelar</button><button type="button" (click)="confirmarPosponer()">Guardar</button></div>
+      <div><button type="button" (click)="postponerAvisoId.set(null)">Cancelar</button><button type="button" [disabled]="isBusy(id)" (click)="confirmarPosponer()">Guardar</button></div>
     </section>
   </div>
 }
@@ -120,8 +132,43 @@
       @if (discardReason() === 'FALLECIMIENTO_BAJA') {
         <p class="warning">Esta acción da de baja al paciente y cancela sus avisos futuros.</p>
       }
+
+      @if (editingAviso()) {
+        <div class="edit-backdrop" role="presentation" (click)="closeEdit()">
+          <section class="edit-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-aviso-title"
+            (click)="$event.stopPropagation()">
+            <header><div><h2 id="edit-aviso-title">Editar aviso</h2><p>{{ editingAviso()?.nombrePaciente }}</p></div>
+              <button type="button" aria-label="Cerrar" (click)="closeEdit()">×</button></header>
+            <form [formGroup]="editForm" (ngSubmit)="saveEdit()">
+              <div class="edit-body">
+                <label>Paciente<select formControlName="pacienteId" [disabled]="patientsLoading()">
+                  @for (patient of patients(); track patient.id) { <option [ngValue]="patient.id">{{ patient.nombre }}</option> }
+                </select></label>
+                <label>Categoría<select formControlName="categoria">
+                  <option value="VACUNACION">Vacunación</option><option value="TRATAMIENTO">Tratamiento</option>
+                  <option value="REVISION">Revisión</option><option value="ESTACIONAL">Estacional</option>
+                </select></label>
+                <label>Título<input formControlName="titulo" maxlength="150"></label>
+                <label>Fecha objetivo<input type="date" formControlName="fechaObjetivo"></label>
+                <div class="date-pair"><label>Fecha de inicio<input type="date" formControlName="fechaInicio"></label>
+                  <label>Fecha de fin<input type="date" formControlName="fechaFin"></label></div>
+                <label>Progreso<input formControlName="progreso" maxlength="30"></label>
+                <label>Detalle clínico<textarea formControlName="detalleClinico" rows="4" maxlength="2000"></textarea></label>
+                <label>Estado<select formControlName="alertStatus">
+                  <option value="ACTIVE">Activo</option><option value="DISCARDED">Descartado</option><option value="COMPLETED">Completado</option>
+                </select></label>
+                @if (editForm.controls.alertStatus.value === 'DISCARDED') {
+                  <label>Motivo del descarte<input formControlName="discardReason" maxlength="255"></label>
+                }
+                @if (editError()) { <p class="edit-error" role="alert">{{ editError() }}</p> }
+              </div>
+              <footer><button type="submit" [disabled]="editSaving()">{{ editSaving() ? 'Guardando…' : 'Guardar cambios' }}</button></footer>
+            </form>
+          </section>
+        </div>
+      }
       <textarea [ngModel]="discardNote()" (ngModelChange)="discardNote.set($event)" rows="3" maxlength="500" placeholder="Nota opcional"></textarea>
-      <div><button type="button" (click)="discardAvisoId.set(null)">Cancelar</button><button type="button" (click)="confirmarDescarte()">Descartar</button></div>
+      <div><button type="button" (click)="discardAvisoId.set(null)">Cancelar</button><button type="button" [disabled]="isBusy(id)" (click)="confirmarDescarte()">Descartar</button></div>
     </section>
   </div>
 }

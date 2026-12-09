@@ -6,5 +6,6 @@ public enum EstadoAvisoClinico {
     CONTACTADO,
     CITA_AGENDADA,
     POSPUESTA,
-    DESCARTADA
+    DESCARTADA,
+    COMPLETADO
 }

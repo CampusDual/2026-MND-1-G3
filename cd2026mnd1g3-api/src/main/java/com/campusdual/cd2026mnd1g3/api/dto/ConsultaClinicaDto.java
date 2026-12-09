@@ -17,5 +17,10 @@ public record ConsultaClinicaDto(
         LocalDateTime fechaConsulta,
         String motivo,
         String notas,
-        LocalDate proximaVacuna
+        LocalDate proximaVacuna,
+        String subjective,
+        String objective,
+        String assessment,
+        String treatmentPlan,
+        String veterinarianName
 ) {}

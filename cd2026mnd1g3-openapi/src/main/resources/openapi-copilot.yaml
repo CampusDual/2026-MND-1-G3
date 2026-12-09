@@ -44,11 +44,175 @@ paths:
       responses:
         '200': {description: Animal encontrado}
         '404': {$ref: '#/components/responses/NotFound'}
+  /api/clinica/pacientes:
+    get:
+      summary: Lista pacientes clínicos con filtros y paginación
+      parameters:
+        - {name: search, in: query, schema: {type: string}}
+        - {name: nombre, in: query, schema: {type: string, deprecated: true}}
+        - {name: propietario, in: query, schema: {type: string}}
+        - {name: microchip, in: query, schema: {type: string}}
+        - {name: sinMicrochip, in: query, schema: {type: boolean}}
+        - {name: especie, in: query, schema: {$ref: '#/components/schemas/EspecieMascota'}}
+        - {name: raza, in: query, schema: {type: string}}
+        - {name: filter, in: query, schema: {type: string, enum: [all, alerts, deceased]}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: sort, in: query, schema: {type: string, example: nombre,asc}}
+      responses:
+        '200':
+          description: Página de pacientes de la clínica autenticada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PacienteClinicaPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}:
+    get:
+      summary: Obtiene la ficha de un paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Ficha clínica del paciente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PacienteClinica'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    delete:
+      summary: Elimina lógicamente una mascota sin eliminar a su tutor
+      description: >
+        Marca la mascota y sus consultas SOAP como eliminadas, libera el microchip
+        y cancela los avisos futuros pendientes. El tutor se conserva.
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Mascota eliminada}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    patch:
+      summary: Actualiza datos maestros permitidos del paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdatePatientRequest'}
+      responses:
+        '200':
+          description: Paciente actualizado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PacienteClinica'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/owners:
+    get:
+      summary: Lista tutores y sus mascotas con paginación
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: sort, in: query, schema: {type: string, example: lastName,asc}}
+      responses:
+        '200':
+          description: Página de tutores
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PropietarioDirectoryPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/summary:
+    get:
+      summary: Devuelve los contadores de pacientes del directorio
+      responses:
+        '200':
+          description: Contadores para las pestañas de filtro rápido
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClinicPatientCounts'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/alerts:
+    post:
+      summary: Añade una alerta clínica al paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AlertaClinicaRequest'}
+      responses:
+        '201':
+          description: Alerta creada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AlertaClinica'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/alerts/{alertId}:
+    delete:
+      summary: Elimina una alerta clínica del paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: alertId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Alerta eliminada}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/deceased:
+    post:
+      summary: Marca el paciente como fallecido y cancela avisos activos
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MarkPatientDeceasedRequest'}
+      responses:
+        '200':
+          description: Paciente actualizado tras confirmación
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PacienteClinica'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
   /api/clinica/consultas:
     get:
-      summary: Lista consultas vinculadas a pacientes de clinica
+      summary: Lista consultas inmutables de la clínica, opcionalmente filtradas por paciente
+      parameters:
+        - {name: patientId, in: query, schema: {type: integer, format: int64, minimum: 1}}
       responses:
-        '200': {description: Consultas clinicas}
+        '200':
+          description: Consultas SOAP ordenadas por fecha
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConsultaClinica'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
     post:
@@ -59,11 +223,79 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/AltaConsultaClinicaRequest'}
       responses:
-        '201': {description: Consulta creada}
+        '201':
+          description: Consulta SOAP creada de forma append-only
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConsultaClinica'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/consultas/{consultationId}:
+    delete:
+      summary: Elimina lógicamente una consulta SOAP y recalcula el peso vigente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: consultationId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Consulta SOAP eliminada; el contenido histórico no se modifica}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/consultas:
+    parameters:
+      - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+    get:
+      summary: Consulta el historial SOAP inmutable ordenado por fecha descendente
+      responses:
+        '200':
+          description: Consultas SOAP del paciente, de más reciente a más antigua
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConsultaSoap'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    post:
+      summary: Añade una consulta SOAP inmutable y sincroniza el snapshot de peso
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateConsultaSoapRequest'}
+      responses:
+        '201':
+          description: Consulta SOAP creada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConsultaSoap'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/veterinarios:
+    get:
+      summary: Lista veterinarios activos de la clínica autenticada
+      responses:
+        '200':
+          description: Identificadores y nombres para el formulario SOAP
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Veterinarian'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
   /api/clinica/recetas:
     get:
       summary: Lista recetas vinculadas a consultas y pacientes
@@ -196,6 +428,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
         - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
         - {name: sort, in: query, schema: {type: string, example: fechaObjetivo,asc}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/ClinicAlertStatus'}}
       responses:
         '200': {description: Avisos encontrados}
         '400': {$ref: '#/components/responses/BadRequest'}
@@ -216,6 +449,62 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/avisos/{avisoId}:
+    put:
+      summary: Modifica todos los datos y el estado de un aviso clinico
+      parameters:
+        - {name: avisoId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AvisoClinicoRequest'}
+      responses:
+        '200': {description: Aviso actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/AvisoClinico'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    delete:
+      summary: Elimina logicamente un aviso clinico
+      parameters:
+        - {name: avisoId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Aviso eliminado}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/avisos/{avisoId}/descartar:
+    patch:
+      summary: Descarta o reactiva un aviso clinico
+      parameters:
+        - {name: avisoId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CambioEstadoAviso'}
+      responses:
+        '200': {description: Estado del aviso actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/AvisoClinico'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/avisos/summary:
+    get:
+      summary: Cuenta los avisos activos pendientes de hoy para la clínica autenticada
+      responses:
+        '200':
+          description: Contador diario de avisos pendientes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClinicDailyTaskCount'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '500': {$ref: '#/components/responses/InternalServer'}
   /api/clinica/avisos/{avisoId}/estado:
     post:
@@ -255,6 +544,267 @@ paths:
         - {name: nuevaFecha, in: query, required: true, schema: {type: string, format: date}}
       responses:
         '200': {description: Aviso pospuesto}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/vacunas:
+    get:
+      summary: Lista vacunas no eliminadas de un paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/ClinicAlertStatus'}}
+      responses:
+        '200':
+          description: Vacunas ordenadas por fecha de administracion descendente
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/VacunaClinica'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    post:
+      summary: Registra una vacuna y sincroniza su aviso de proxima dosis
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VacunaClinicaRequest'}
+      responses:
+        '201': {description: Vacuna registrada, content: {application/json: {schema: {$ref: '#/components/schemas/VacunaClinica'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/vacunas/{vaccineId}:
+    put:
+      summary: Modifica todos los datos de una vacuna
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: vaccineId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VacunaClinicaRequest'}
+      responses:
+        '200': {description: Vacuna actualizada, content: {application/json: {schema: {$ref: '#/components/schemas/VacunaClinica'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    delete:
+      summary: Elimina logicamente una vacuna y su aviso asociado
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: vaccineId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Vacuna eliminada}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/vacunas/{vaccineId}/descartar:
+    patch:
+      summary: Descarta, completa o reactiva el aviso de proxima dosis
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: vaccineId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VacunaStatusRequest'}
+      responses:
+        '200': {description: Aviso de vacuna actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/VacunaClinica'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/agenda:
+    get:
+      summary: Lista citas clinicas dentro de un intervalo
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200': {description: Citas no eliminadas, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/CitaClinica'}}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    post:
+      summary: Crea una cita clinica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CitaClinicaRequest'}
+      responses:
+        '201': {description: Cita creada, content: {application/json: {schema: {$ref: '#/components/schemas/CitaClinica'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/agenda/{appointmentId}:
+    put:
+      summary: Modifica todos los campos de una cita
+      parameters:
+        - {name: appointmentId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CitaClinicaRequest'}
+      responses:
+        '200': {description: Cita actualizada, content: {application/json: {schema: {$ref: '#/components/schemas/CitaClinica'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    delete:
+      summary: Elimina logicamente una cita
+      parameters:
+        - {name: appointmentId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Cita eliminada}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/agenda/{appointmentId}/descartar:
+    patch:
+      summary: Cambia el estado de una cita
+      parameters:
+        - {name: appointmentId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppointmentStatusRequest'}
+      responses:
+        '200': {description: Estado de cita actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/CitaClinica'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/medications:
+    get:
+      summary: Lista el catalogo clinico de medicamentos por clave normalizada
+      responses:
+        '200': {description: Medicamentos, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Medication'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    post:
+      summary: Crea un medicamento o devuelve el existente normalizado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MedicationCreateRequest'}
+      responses:
+        '200': {description: Medicamento ya existente, content: {application/json: {schema: {$ref: '#/components/schemas/MedicationCreateResponse'}}}}
+        '201': {description: Medicamento creado, content: {application/json: {schema: {$ref: '#/components/schemas/MedicationCreateResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/medications/{medicationId}:
+    patch:
+      summary: Actualiza parcialmente el catalogo de medicamento
+      parameters:
+        - {name: medicationId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MedicationPatch'}
+      responses:
+        '200': {description: Medicamento actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Medication'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/medications/{medicationId}/receipts:
+    post:
+      summary: Registra una entrada positiva de stock
+      parameters:
+        - {name: medicationId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MedicationReceiptRequest'}
+      responses:
+        '200': {description: Stock actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Medication'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/medications/usage:
+    post:
+      summary: Registra consumos sin bloquear por stock insuficiente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MedicationUsageRequest'}
+      responses:
+        '200': {description: Consumo registrado y advertencias, content: {application/json: {schema: {$ref: '#/components/schemas/MedicationUsageResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/medications/{medicationId}/movements:
+    get:
+      summary: Lista los movimientos recientes de un medicamento
+      parameters:
+        - {name: medicationId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 8}}
+      responses:
+        '200': {description: Movimientos recientes, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/StockMovement'}}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/stock-movements/{movementId}:
+    delete:
+      summary: Deshace un movimiento y revierte su delta si el stock esta controlado
+      parameters:
+        - {name: movementId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Movimiento deshecho}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/medications/{medicationId}/merge:
+    post:
+      summary: Fusiona un medicamento origen en otro catalogo
+      parameters:
+        - {name: medicationId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MedicationMergeRequest'}
+      responses:
+        '200': {description: Medicamentos fusionados, content: {application/json: {schema: {$ref: '#/components/schemas/Medication'}}}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -316,6 +866,23 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/propietarios/{ownerId}/mascotas:
+    get:
+      summary: Lista las mascotas de un tutor
+      parameters:
+        - {name: ownerId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Mascotas vinculadas al tutor
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PacienteClinica'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
   /api/clinica/pacientes/razas:
     get:
       summary: Catalogo compartido de razas por especie
@@ -352,6 +919,42 @@ paths:
 components:
   securitySchemes:
     basicAuth: {type: http, scheme: basic}
+  responses:
+    BadRequest:
+      description: Datos o parámetros inválidos
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    Unauthorized:
+      description: No autenticado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    Forbidden:
+      description: Acceso denegado por pertenencia o rol
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    NotFound:
+      description: Recurso no encontrado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    Conflict:
+      description: Conflicto de estado o recurso duplicado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    Unprocessable:
+      description: Entidad semánticamente inválida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+    InternalServer:
+      description: Error interno
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
   schemas:
     GanaderiaEstadoMasivoRequest:
       type: object
@@ -385,11 +988,16 @@ components:
       type: object
       required: [pacienteId, fechaConsulta]
       properties:
-        pacienteId: {type: integer, format: int64}
+        pacienteId: {type: integer, format: int64, minimum: 1}
         fechaConsulta: {type: string, format: date-time}
         motivo: {type: string, maxLength: 500, nullable: true}
         notas: {type: string, maxLength: 2000, nullable: true}
         proximaVacuna: {type: string, format: date, nullable: true}
+        subjective: {type: string, maxLength: 2000, nullable: true}
+        objective: {type: string, maxLength: 2000, nullable: true}
+        assessment: {type: string, maxLength: 2000, nullable: true}
+        treatmentPlan: {type: string, maxLength: 2000, nullable: true}
+        veterinarianName: {type: string, maxLength: 120, nullable: true}
     AltaRecetaClinicaRequest:
       type: object
       required: [consultaId, pacienteId, fechaEmision]
@@ -501,6 +1109,9 @@ components:
     MotivoDescarteAviso:
       type: string
       enum: [YA_REALIZADO, CAMBIO_CRITERIO, PROPIETARIO_RECHAZO, FALLECIMIENTO_BAJA, OTRO]
+    ClinicAlertStatus:
+      type: string
+      enum: [ACTIVE, DISCARDED, COMPLETED]
     AvisoClinicoRequest:
       type: object
       required: [pacienteId, categoria, titulo, fechaObjetivo]
@@ -513,6 +1124,37 @@ components:
         fechaInicio: {type: string, format: date, nullable: true}
         fechaFin: {type: string, format: date, nullable: true}
         progreso: {type: string, maxLength: 30, nullable: true}
+        alertStatus: {$ref: '#/components/schemas/ClinicAlertStatus'}
+        discardReason: {type: string, maxLength: 255, nullable: true}
+    AvisoClinico:
+      type: object
+      required: [id, clinicaId, pacienteId, propietarioId, categoria, titulo, fechaObjetivo, estado, intentos, activo, alertStatus]
+      properties:
+        id: {type: integer, format: int64}
+        clinicaId: {type: integer, format: int64}
+        pacienteId: {type: integer, format: int64}
+        propietarioId: {type: integer, format: int64}
+        nombrePaciente: {type: string}
+        nombrePropietario: {type: string}
+        telefonoPropietario: {type: string, nullable: true}
+        emailPropietario: {type: string, format: email, nullable: true}
+        categoria: {$ref: '#/components/schemas/CategoriaAvisoClinico'}
+        titulo: {type: string, maxLength: 150}
+        detalleClinico: {type: string, nullable: true}
+        fechaObjetivo: {type: string, format: date}
+        estado: {$ref: '#/components/schemas/EstadoAvisoClinico'}
+        intentos: {type: integer, minimum: 0}
+        ultimoIntento: {type: string, format: date-time, nullable: true}
+        ultimoUsuario: {type: string, nullable: true}
+        fechaInicio: {type: string, format: date, nullable: true}
+        fechaFin: {type: string, format: date, nullable: true}
+        progreso: {type: string, maxLength: 30, nullable: true}
+        motivoDescarte: {$ref: '#/components/schemas/MotivoDescarteAviso'}
+        activo: {type: boolean}
+        alertStatus: {$ref: '#/components/schemas/ClinicAlertStatus'}
+        discardReason: {type: string, maxLength: 255, nullable: true}
+        discardedAt: {type: string, format: date-time, nullable: true}
+        vaccineId: {type: integer, format: int64, nullable: true}
     CambioEstadoAviso:
       type: object
       required: [estado]
@@ -524,6 +1166,144 @@ components:
         confirmarFallecimiento:
           type: boolean
           description: Confirmacion de doble accion obligatoria para fallecimiento/baja
+    VacunaClinica:
+      type: object
+      required: [id, patientId, vaccineName, vaccineDate, alertStatus]
+      properties:
+        id: {type: integer, format: int64}
+        patientId: {type: integer, format: int64}
+        vaccineName: {type: string, maxLength: 120}
+        vaccineDate: {type: string, format: date}
+        lotNumber: {type: string, maxLength: 80, nullable: true}
+        lotExpirationDate: {type: string, format: date, nullable: true}
+        nextDoseDate: {type: string, format: date, nullable: true}
+        vetId: {type: integer, format: int64, nullable: true}
+        vetName: {type: string, nullable: true}
+        notes: {type: string, maxLength: 2000, nullable: true}
+        alertStatus: {$ref: '#/components/schemas/ClinicAlertStatus'}
+        discardReason: {type: string, maxLength: 255, nullable: true}
+        discardedAt: {type: string, format: date-time, nullable: true}
+        medicationId: {type: integer, format: int64, nullable: true}
+        medicationQty: {type: number, format: decimal, minimum: 0.01, nullable: true}
+    VacunaClinicaRequest:
+      type: object
+      required: [vaccineName, vaccineDate]
+      properties:
+        vaccineName: {type: string, minLength: 1, maxLength: 120}
+        vaccineDate: {type: string, format: date}
+        lotNumber: {type: string, maxLength: 80, nullable: true}
+        lotExpirationDate: {type: string, format: date, nullable: true}
+        nextDoseDate: {type: string, format: date, nullable: true}
+        vetId: {type: integer, format: int64, nullable: true}
+        notes: {type: string, maxLength: 2000, nullable: true}
+        alertStatus: {$ref: '#/components/schemas/ClinicAlertStatus'}
+        discardReason: {type: string, maxLength: 255, nullable: true}
+        medicationId: {type: integer, format: int64, nullable: true}
+        medicationQty: {type: number, format: decimal, minimum: 0.01, nullable: true}
+    VacunaStatusRequest:
+      type: object
+      required: [alertStatus]
+      properties:
+        alertStatus: {$ref: '#/components/schemas/ClinicAlertStatus'}
+        discardReason: {type: string, maxLength: 255, nullable: true}
+    CitaClinica:
+      type: object
+      required: [id, patientId, patientName, title, startsAt, status]
+      properties:
+        id: {type: integer, format: int64}
+        patientId: {type: integer, format: int64}
+        patientName: {type: string}
+        title: {type: string, maxLength: 150}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time, nullable: true}
+        notes: {type: string, maxLength: 2000, nullable: true}
+        status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+    CitaClinicaRequest:
+      type: object
+      required: [patientId, title, startsAt, status]
+      properties:
+        patientId: {type: integer, format: int64, minimum: 1}
+        title: {type: string, minLength: 1, maxLength: 150}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time, nullable: true}
+        notes: {type: string, maxLength: 2000, nullable: true}
+        status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+    AppointmentStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+    Medication:
+      type: object
+      required: [id, name, unit, state]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, maxLength: 120}
+        unit: {type: string, enum: [ud, comprimido, ml, frasco, ampolla, sobre]}
+        stock: {type: number, format: decimal, nullable: true}
+        minStock: {type: number, format: decimal, minimum: 0, nullable: true}
+        price: {type: number, format: decimal, minimum: 0, nullable: true}
+        state: {type: string, enum: [untracked, out, low, ok]}
+    MedicationCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+    MedicationCreateResponse:
+      type: object
+      required: [medication, existed]
+      properties:
+        medication: {$ref: '#/components/schemas/Medication'}
+        existed: {type: boolean}
+    MedicationPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        unit: {type: string, enum: [ud, comprimido, ml, frasco, ampolla, sobre]}
+        stock: {type: number, format: decimal, nullable: true}
+        minStock: {type: number, format: decimal, minimum: 0, nullable: true}
+        price: {type: number, format: decimal, minimum: 0, nullable: true}
+    MedicationReceiptRequest:
+      type: object
+      required: [qty]
+      properties:
+        qty: {type: number, format: decimal, exclusiveMinimum: 0}
+    MedicationUsageRequest:
+      type: object
+      required: [items]
+      properties:
+        patientId: {type: integer, format: int64, nullable: true}
+        items:
+         type: array
+         minItems: 1
+         items:
+           type: object
+           required: [medicationId, qty]
+           properties:
+             medicationId: {type: integer, format: int64, minimum: 1}
+             qty: {type: number, format: decimal, exclusiveMinimum: 0}
+    MedicationUsageResponse:
+      type: object
+      required: [warnings]
+      properties:
+        warnings: {type: array, items: {type: string}}
+    StockMovement:
+      type: object
+      required: [id, medicationId, delta, reason, createdAt]
+      properties:
+        id: {type: integer, format: int64}
+        medicationId: {type: integer, format: int64}
+        delta: {type: number, format: decimal}
+        reason: {type: string, enum: [USE, IN, ADJUST]}
+        patientId: {type: integer, format: int64, nullable: true}
+        patientName: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+    MedicationMergeRequest:
+      type: object
+      required: [intoId]
+      properties:
+        intoId: {type: integer, format: int64, minimum: 1}
     EspecieMascota:
       type: string
       enum: [PERRO, GATO, PAJARO, OTRO]
@@ -587,7 +1367,7 @@ components:
       type: object
       required: [paciente, propietario]
       properties:
-        paciente: {type: object}
+        paciente: {$ref: '#/components/schemas/PacienteClinica'}
         propietario: {$ref: '#/components/schemas/PropietarioClinica'}
     AlertaSistema:
       type: object
@@ -602,3 +1382,184 @@ components:
         fechaProgramada: {type: string, format: date-time}
         leida: {type: boolean}
         confirmadaPorGranja: {type: boolean}
+    ApiError:
+      type: object
+      required: [timestamp, status, error, message]
+      properties:
+        timestamp: {type: string, format: date-time}
+        status: {type: integer, minimum: 400, maximum: 599}
+        error: {type: string}
+        message: {type: string}
+    PacienteClinica:
+      type: object
+      required: [id, clinicaId, propietarioId, nombre, especie, fechaNacimientoEstimada, alergias, manejoNervioso, patologiaCronica, fallecido, alertasClinicas]
+      properties:
+        id: {type: integer, format: int64}
+        clinicaId: {type: integer, format: int64}
+        propietarioId: {type: integer, format: int64}
+        nombre: {type: string, maxLength: 100}
+        especie: {$ref: '#/components/schemas/EspecieMascota'}
+        raza: {type: string, nullable: true}
+        microchip: {type: string, maxLength: 30, nullable: true}
+        fechaNacimiento: {type: string, format: date, nullable: true}
+        fechaNacimientoEstimada: {type: boolean}
+        edadAproxAnos: {type: integer, minimum: 0, maximum: 50, nullable: true}
+        edadAproxMeses: {type: integer, minimum: 0, maximum: 11, nullable: true}
+        sexo: {$ref: '#/components/schemas/SexoMascota'}
+        esterilizado: {$ref: '#/components/schemas/EstadoEsterilizacion'}
+        pesoInicial: {type: number, exclusiveMinimum: 0, nullable: true}
+        unidadPeso: {type: string, nullable: true}
+        alergias: {type: boolean}
+        manejoNervioso: {type: boolean}
+        patologiaCronica: {type: boolean}
+        notaBanderas: {type: string, maxLength: 500, nullable: true}
+        estadoPaciente: {type: string}
+        propietario: {$ref: '#/components/schemas/PropietarioClinica'}
+        fallecido: {type: boolean}
+        alertasClinicas:
+          type: array
+          items: {$ref: '#/components/schemas/AlertaClinica'}
+    PacienteClinicaPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/PacienteClinica'}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1}
+        totalElements: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, minimum: 0}
+    ClinicPatientCounts:
+      type: object
+      required: [all, withAlerts, deceased]
+      properties:
+        all: {type: integer, format: int64, minimum: 0}
+        withAlerts: {type: integer, format: int64, minimum: 0}
+        deceased: {type: integer, format: int64, minimum: 0}
+    ClinicDailyTaskCount:
+      type: object
+      required: [pendingToday]
+      properties:
+        pendingToday: {type: integer, format: int64, minimum: 0}
+    PropietarioDirectory:
+      type: object
+      required: [ownerId, firstName, lastName, pets]
+      properties:
+        ownerId: {type: integer, format: int64}
+        firstName: {type: string}
+        lastName: {type: string}
+        nationalId: {type: string, nullable: true}
+        phone: {type: string, nullable: true}
+        email: {type: string, format: email, nullable: true}
+        pets:
+          type: array
+          items: {$ref: '#/components/schemas/PetChip'}
+    PetChip:
+      type: object
+      required: [patientId, name, deceased]
+      properties:
+        patientId: {type: integer, format: int64}
+        name: {type: string}
+        deceased: {type: boolean}
+    PropietarioDirectoryPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items: {$ref: '#/components/schemas/PropietarioDirectory'}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1}
+        totalElements: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, minimum: 0}
+    CreateConsultaSoapRequest:
+      type: object
+      anyOf:
+        - required: [subjective]
+          properties:
+            subjective: {type: string, minLength: 1}
+        - required: [objective]
+          properties:
+            objective: {type: string, minLength: 1}
+        - required: [analysis]
+          properties:
+            analysis: {type: string, minLength: 1}
+        - required: [plan]
+          properties:
+            plan: {type: string, minLength: 1}
+      properties:
+        vetId: {type: integer, format: int64, minimum: 1, nullable: true}
+        weightKg: {type: number, format: double, exclusiveMinimum: 0, maximum: 9999.99, multipleOf: 0.01, nullable: true}
+        subjective: {type: string, maxLength: 2000, nullable: true}
+        objective: {type: string, maxLength: 2000, nullable: true}
+        analysis: {type: string, maxLength: 2000, nullable: true}
+        plan: {type: string, maxLength: 2000, nullable: true}
+    ConsultaSoap:
+      type: object
+      required: [id, patientId, consultationDate]
+      properties:
+        id: {type: integer, format: int64}
+        patientId: {type: integer, format: int64}
+        vetId: {type: integer, format: int64, nullable: true}
+        vetName: {type: string, nullable: true}
+        consultationDate: {type: string, format: date-time}
+        weightKg: {type: number, format: double, nullable: true}
+        subjective: {type: string, nullable: true}
+        objective: {type: string, nullable: true}
+        analysis: {type: string, nullable: true}
+        plan: {type: string, nullable: true}
+    Veterinarian:
+      type: object
+      required: [vetId, fullName]
+      properties:
+        vetId: {type: integer, format: int64}
+        fullName: {type: string, minLength: 1}
+    AlertaClinica:
+      type: object
+      required: [id, alertKey, label]
+      properties:
+        id: {type: integer, format: int64}
+        alertKey: {type: string, pattern: '^[A-Z0-9_]{2,60}$'}
+        label: {type: string, maxLength: 120}
+    AlertaClinicaRequest:
+      type: object
+      required: [alertKey, label]
+      properties:
+        alertKey: {type: string, minLength: 2, maxLength: 60, pattern: '^[A-Z0-9_]{2,60}$'}
+        label: {type: string, minLength: 1, maxLength: 120}
+    UpdatePatientRequest:
+      type: object
+      properties:
+        breed: {type: string, maxLength: 100, nullable: true}
+        microchip: {type: string, maxLength: 30, nullable: true}
+        sterilization: {$ref: '#/components/schemas/EstadoEsterilizacion'}
+        weight: {type: number, exclusiveMinimum: 0, nullable: true}
+    MarkPatientDeceasedRequest:
+      type: object
+      required: [confirmed]
+      properties:
+        confirmed: {type: boolean, const: true}
+    ConsultaClinica:
+      type: object
+      required: [id, clinicaId, pacienteId, fechaConsulta]
+      properties:
+        id: {type: integer, format: int64}
+        clinicaId: {type: integer, format: int64}
+        pacienteId: {type: integer, format: int64}
+        nombrePaciente: {type: string}
+        especie: {type: string}
+        raza: {type: string, nullable: true}
+        microchip: {type: string, nullable: true}
+        propietarioId: {type: integer, format: int64}
+        nombrePropietario: {type: string}
+        apellidosPropietario: {type: string}
+        fechaConsulta: {type: string, format: date-time}
+        motivo: {type: string, nullable: true}
+        notas: {type: string, nullable: true}
+        proximaVacuna: {type: string, format: date, nullable: true}
+        subjective: {type: string, maxLength: 2000, nullable: true}
+        objective: {type: string, maxLength: 2000, nullable: true}
+        assessment: {type: string, maxLength: 2000, nullable: true}
+        treatmentPlan: {type: string, maxLength: 2000, nullable: true}
+        veterinarianName: {type: string, maxLength: 120, nullable: true}

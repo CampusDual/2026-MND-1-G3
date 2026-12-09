@@ -138,9 +138,6 @@ public class DataInitializer implements CommandLineRunner {
     private void seedClinicData() {
         seedOwnerAndPets(
                 "José", "García López", "35412890A", "+34611223344", "jose.garcia@email.com",
-                new SeedPet("Toby", EspecieMascota.PERRO, "Labrador Retriever",
-                        "941000024511001", SexoMascota.MACHO, EstadoEsterilizacion.SI,
-                        29.5, LocalDate.of(2021, 3, 10), false, false, false),
                 new SeedPet("Kira", EspecieMascota.PERRO, "Border Collie",
                         "941000024511002", SexoMascota.HEMBRA, EstadoEsterilizacion.SI,
                         18.2, LocalDate.of(2022, 7, 14), false, false, false),
@@ -185,6 +182,13 @@ public class DataInitializer implements CommandLineRunner {
                         920.0, LocalDate.of(2024, 1, 22), false, false, false));
 
         seedOwnerAndPets(
+                "Javier", "Fernández López", "DEMO-JFL-CLINIC", "+34910000010",
+                "javier.fernandez@example.test",
+                new SeedPet("Toby", EspecieMascota.PERRO, "Beagle",
+                        "941000018876543", SexoMascota.MACHO, EstadoEsterilizacion.SI,
+                        16.2, LocalDate.of(2021, 3, 10), false, false, false));
+
+        seedOwnerAndPets(
                 "Laura", "Gómez Iglesias", "33458912F", "+34666778899", "laura.gomez@email.com",
                 new SeedPet("Canela", EspecieMascota.PERRO, "Mestizo / Sin raza definida",
                         "941000024511006", SexoMascota.HEMBRA, EstadoEsterilizacion.SI,
@@ -193,9 +197,14 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedConsultasEjemplo() {
-        PacienteClinicaEntity toby = pacienteRepository
-                .findByClinicaIdAndNombreIgnoreCaseAndActivoTrue(1L, "Toby")
-                .orElse(null);
+        PacienteClinicaEntity toby = pacienteRepository.findAll().stream()
+                .filter(patient -> patient.getClinicaId().equals(1L)
+                        && patient.isActivo() && !patient.isDeleted()
+                        && "Toby".equalsIgnoreCase(patient.getNombre()))
+                .sorted((first, second) -> Boolean.compare(
+                        !"941000018876543".equals(second.getMicrochip()),
+                        !"941000018876543".equals(first.getMicrochip())))
+                .findFirst().orElse(null);
         if (toby == null) return;
         if (consultaRepository.findByClinicaIdOrderByFechaConsultaDesc(1L).stream()
                 .anyMatch(consulta -> consulta.getPaciente().getId().equals(toby.getId()))) {
@@ -229,6 +238,21 @@ public class DataInitializer implements CommandLineRunner {
                                 .orElseGet(() -> createOwner(nombre, apellidos, dni, telefono, email)));
 
         for (SeedPet pet : pets) {
+            if ("Toby".equalsIgnoreCase(pet.nombre())) {
+                PacienteClinicaEntity existingToby = pacienteRepository.findAll().stream()
+                        .filter(patient -> patient.getClinicaId().equals(1L)
+                                && patient.isActivo() && !patient.isDeleted()
+                                && "Toby".equalsIgnoreCase(patient.getNombre()))
+                        .sorted((first, second) -> Boolean.compare(
+                                !pet.microchip().equals(second.getMicrochip()),
+                                !pet.microchip().equals(first.getMicrochip())))
+                        .findFirst().orElse(null);
+                if (existingToby != null) {
+                    applySeedPet(existingToby, owner, pet);
+                    pacienteRepository.save(existingToby);
+                    continue;
+                }
+            }
             if (pet.microchip() != null
                     && pacienteRepository.findByClinicaIdAndMicrochip(1L, pet.microchip()).isPresent()) {
                 continue;
@@ -243,27 +267,34 @@ public class DataInitializer implements CommandLineRunner {
 
             PacienteClinicaEntity entity = new PacienteClinicaEntity();
             entity.setClinicaId(1L);
-            entity.setPropietario(owner);
-            entity.setNombre(pet.nombre());
-            entity.setNombreNormalizado(PacienteClinicaSpecifications.normalize(pet.nombre()));
-            entity.setEspecie(pet.especie());
-            entity.setRaza(pet.raza());
-            entity.setRazaNormalizada(PacienteClinicaSpecifications.normalize(pet.raza()));
-            entity.setMicrochip(pet.microchip());
-            entity.setFechaNacimiento(pet.fechaNacimiento());
-            entity.setFechaNacimientoEstimada(false);
-            entity.setSexo(pet.sexo());
-            entity.setEsterilizado(pet.esterilizado());
-            entity.setPesoInicial(pet.peso());
-            entity.setUnidadPeso(pet.especie() == EspecieMascota.PERRO
-                    || pet.especie() == EspecieMascota.GATO ? "kg" : "g");
-            entity.setAlergias(pet.alergias());
-            entity.setManejoNervioso(pet.manejoNervioso());
-            entity.setPatologiaCronica(pet.patologiaCronica());
-            entity.setEstadoPaciente(EstadoPaciente.ACTIVO);
-            entity.setActivo(true);
+            applySeedPet(entity, owner, pet);
             pacienteRepository.save(entity);
         }
+    }
+
+    private void applySeedPet(
+            PacienteClinicaEntity entity, PropietarioClinicaEntity owner, SeedPet pet) {
+        entity.setClinicaId(1L);
+        entity.setPropietario(owner);
+        entity.setNombre(pet.nombre());
+        entity.setNombreNormalizado(PacienteClinicaSpecifications.normalize(pet.nombre()));
+        entity.setEspecie(pet.especie());
+        entity.setRaza(pet.raza());
+        entity.setRazaNormalizada(PacienteClinicaSpecifications.normalize(pet.raza()));
+        entity.setMicrochip(pet.microchip());
+        entity.setFechaNacimiento(pet.fechaNacimiento());
+        entity.setFechaNacimientoEstimada(false);
+        entity.setSexo(pet.sexo());
+        entity.setEsterilizado(pet.esterilizado());
+        entity.setPesoInicial(pet.peso());
+        entity.setUnidadPeso(pet.especie() == EspecieMascota.PERRO
+                || pet.especie() == EspecieMascota.GATO ? "kg" : "g");
+        entity.setAlergias(pet.alergias());
+        entity.setManejoNervioso(pet.manejoNervioso());
+        entity.setPatologiaCronica(pet.patologiaCronica());
+        entity.setEstadoPaciente(EstadoPaciente.ACTIVO);
+        entity.setActivo(true);
+        entity.setFallecido(false);
     }
 
     private PropietarioClinicaEntity createOwner(String nombre, String apellidos,

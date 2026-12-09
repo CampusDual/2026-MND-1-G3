@@ -11,6 +11,7 @@ import { ClinicaPacientesComponent } from './main/clinica-pacientes.component';
 import { ClinicaPacienteFichaComponent } from './main/clinica-paciente-ficha.component';
 import { clinicaPacienteAltaGuard } from './main/guards/clinica-paciente-alta.guard';
 import { ClinicaAvisosComponent } from './main/clinica-avisos.component';
+import { ClinicaAgendaComponent } from './main/clinica-agenda.component';
 import { GanaderiaDirectorioComponent } from './main/ganaderia-directorio.component';
 import { GanaderiaExplotacionComponent } from './main/ganaderia-explotacion.component';
 import { GanaderiaHudComponent } from './main/ganaderia-hud.component';
@@ -41,6 +42,7 @@ export const routes: Routes = [
 			{ path: 'pacientes/alta', redirectTo: 'pacientes/nueva', pathMatch: 'full' },
 			{ path: 'pacientes/:id', component: ClinicaPacienteFichaComponent },
 			{ path: 'avisos', component: ClinicaAvisosComponent },
+			{ path: 'agenda', component: ClinicaAgendaComponent },
 			{ path: 'inventario', component: ClinicaInventarioComponent }
 		]
 	},

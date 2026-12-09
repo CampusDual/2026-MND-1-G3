@@ -1,0 +1,8 @@
+.medication-lines { display: grid; gap: 8px; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr) 32px; align-items: end; gap: 8px; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 9px; }
+.line strong { grid-column: 1 / -2; min-width: 0; }
+.line label { display: grid; gap: 4px; color: var(--text-muted); font-size: 12px; }
+.line input { min-width: 0; width: 100%; box-sizing: border-box; padding: 7px; border: 1px solid var(--border-subtle); border-radius: 6px; font: inherit; font-variant-numeric: tabular-nums; }
+.remove { border: 0; background: transparent; color: var(--danger-text); font-size: 20px; cursor: pointer; }
+.warning { grid-column: 1 / -1; color: var(--warning-soft-text); }
+@media (max-width: 500px) { .line { grid-template-columns: minmax(0, 1fr) 78px 32px; } .line strong { grid-column: 1 / -1; } .line label:nth-of-type(2) { grid-column: 1 / -1; } }

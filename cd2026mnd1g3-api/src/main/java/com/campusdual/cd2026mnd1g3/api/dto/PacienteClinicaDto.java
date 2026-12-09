@@ -6,6 +6,7 @@ import com.campusdual.cd2026mnd1g3.api.enums.SexoMascota;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoEsterilizacion;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public record PacienteClinicaDto(
         Long id,
@@ -28,5 +29,7 @@ public record PacienteClinicaDto(
         boolean patologiaCronica,
         String notaBanderas,
         EstadoPaciente estadoPaciente,
-        PropietarioClinicaDto propietario
+        PropietarioClinicaDto propietario,
+        boolean fallecido,
+        List<AlertaClinicaDto> alertasClinicas
 ) {}

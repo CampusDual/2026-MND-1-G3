@@ -1,6 +1,7 @@
 package com.campusdual.cd2026mnd1g3.api.dto;
 
 import com.campusdual.cd2026mnd1g3.api.enums.CategoriaAvisoClinico;
+import com.campusdual.cd2026mnd1g3.api.enums.ClinicAlertStatus;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,5 +17,7 @@ public record AvisoClinicoRequestDto(
         @NotNull LocalDate fechaObjetivo,
         LocalDate fechaInicio,
         LocalDate fechaFin,
-        @Size(max = 30) String progreso
+        @Size(max = 30) String progreso,
+        ClinicAlertStatus alertStatus,
+        @Size(max = 255) String discardReason
 ) {}

@@ -1,0 +1,29 @@
+<div class="picker">
+  <input type="search" role="combobox" aria-autocomplete="list" [attr.aria-expanded]="open()"
+    aria-controls="medication-options" placeholder="Buscar medicamento..."
+    [value]="query()" (focus)="onFocus()" (input)="onInputEvent($event)"
+    (keydown)="onKeydown($event)">
+  @if (open()) {
+    <div id="medication-options" class="options" role="listbox">
+      @for (medication of results(); track medication.id; let index = $index) {
+        <button type="button" role="option" [attr.aria-selected]="activeIndex() === index"
+          [class.highlighted]="activeIndex() === index" (click)="select(medication)">
+          <strong>{{ medication.name }}</strong>
+          <small>{{ medication.stock === null ? 'Sin controlar' : medication.stock + ' ' + medication.unit }}
+            @if (medication.state === 'out') { · Sin stock }
+            @if (medication.state === 'low') { · Bajo mínimo }
+          </small>
+        </button>
+      }
+      @if (canCreate()) {
+        <button type="button" role="option" [disabled]="creating()" [attr.aria-selected]="activeIndex() === results().length"
+          [class.highlighted]="activeIndex() === results().length" (click)="create()">
+          ＋ Añadir "{{ query().trim() }}" como nuevo
+        </button>
+      }
+      @if (results().length === 0 && !canCreate()) {
+        <p class="no-results">Escribe un nombre para buscar o añadir.</p>
+      }
+    </div>
+  }
+</div>

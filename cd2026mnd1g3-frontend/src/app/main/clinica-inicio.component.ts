@@ -5,7 +5,8 @@ import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { ClinicaPacienteService } from '../core/clinica-paciente.service';
-import { LoteStock, LivestockService, Medicamento, MovimientoInventario } from '../core/livestock.service';
+import { MedicationService } from '../core/medication.service';
+import { httpErrorMessage } from '../core/http-error-message';
 
 /** Portada de clínica con accesos rápidos y contadores disponibles. */
 @Component({
@@ -19,12 +20,13 @@ import { LoteStock, LivestockService, Medicamento, MovimientoInventario } from '
 export class ClinicaInicioComponent {
   private readonly patientsService = inject(ClinicaPacienteService);
   private readonly noticesService = inject(AvisoClinicoService);
-  private readonly inventoryService = inject(LivestockService);
+  private readonly inventoryService = inject(MedicationService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly patientCount = signal<number | null>(null);
   readonly noticeCount = signal<number | null>(null);
   readonly lowStockCount = signal<number | null>(null);
+  readonly inventoryError = signal('');
 
   constructor() {
     this.patientsService.findPacientes('', 0, 1).pipe(
@@ -41,38 +43,12 @@ export class ClinicaInicioComponent {
   }
 
   private loadLowStockCount(): void {
-    this.inventoryService.medicamentos().pipe(
-      takeUntilDestroyed(this.destroyRef),
-      catchError(() => of(null))
-    ).subscribe(medications => {
-      if (!medications) return;
-      this.inventoryService.lotes().pipe(
-        takeUntilDestroyed(this.destroyRef),
-        catchError(() => of(null))
-      ).subscribe(lots => {
-        if (!lots) return;
-        this.inventoryService.movimientos().pipe(
-          takeUntilDestroyed(this.destroyRef),
-          catchError(() => of(null))
-        ).subscribe(movements => {
-          if (!movements) return;
-          this.lowStockCount.set(this.countLowStock(medications, lots, movements));
-        });
-      });
+    this.inventoryService.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: medications => {
+        this.lowStockCount.set(medications.filter(item => item.state === 'low' || item.state === 'out').length);
+        this.inventoryError.set('');
+      },
+      error: error => this.inventoryError.set(httpErrorMessage(error, 'No se pudo cargar el resumen de medicamentos.'))
     });
-  }
-
-  private countLowStock(
-    medications: Medicamento[],
-    lots: LoteStock[],
-    movements: MovimientoInventario[]
-  ): number {
-    const stockForLot = (lotId: number): number => movements
-      .filter(movement => movement.loteStockId === lotId)
-      .reduce((total, movement) => total + movement.cantidad, 0);
-    return medications.filter(medication => lots
-      .filter(lot => lot.medicamentoId === medication.id)
-      .reduce((stock, lot) => stock + stockForLot(lot.id), 0)
-      < medication.stockMinimoAlerta).length;
   }
 }

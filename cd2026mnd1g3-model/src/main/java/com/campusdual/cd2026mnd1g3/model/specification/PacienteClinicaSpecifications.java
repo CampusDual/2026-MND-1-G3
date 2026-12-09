@@ -3,6 +3,8 @@ package com.campusdual.cd2026mnd1g3.model.specification;
 import com.campusdual.cd2026mnd1g3.api.enums.EspecieMascota;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Subquery;
+import com.campusdual.cd2026mnd1g3.model.entity.AlertaClinicaEntity;
 
 import java.text.Normalizer;
 import java.util.Locale;
@@ -16,7 +18,11 @@ public final class PacienteClinicaSpecifications {
     }
 
     public static Specification<PacienteClinicaEntity> active() {
-        return (root, query, builder) -> builder.isTrue(root.get("activo"));
+        return (root, query, builder) -> builder.and(
+                builder.isFalse(root.get("deleted")),
+                builder.or(
+                        builder.isTrue(root.get("activo")),
+                        builder.isTrue(root.get("fallecido"))));
     }
 
     public static Specification<PacienteClinicaEntity> name(String value) {
@@ -72,6 +78,34 @@ public final class PacienteClinicaSpecifications {
         String normalized = normalize(breed);
         return (root, query, builder) ->
                 builder.like(root.get("razaNormalizada"), "%" + normalized + "%");
+    }
+
+    /**
+     * Crea el filtro para pacientes fallecidos o con alertas clínicas.
+     *
+     * @param filter filtro solicitado por el directorio
+     * @return especificación del filtro correspondiente
+     */
+    public static Specification<PacienteClinicaEntity> filter(String filter) {
+        if ("deceased".equals(filter)) {
+            return (root, query, builder) -> builder.isTrue(root.get("fallecido"));
+        }
+        if (!"alerts".equals(filter)) {
+            return Specification.unrestricted();
+        }
+        return (root, query, builder) -> {
+            Subquery<Long> alertQuery = query.subquery(Long.class);
+            var alert = alertQuery.from(AlertaClinicaEntity.class);
+            alertQuery.select(alert.get("patientId"))
+                    .where(builder.equal(alert.get("clinicId"), root.get("clinicaId")),
+                            builder.equal(alert.get("patientId"), root.get("id")),
+                            builder.isTrue(alert.get("active")));
+            return builder.or(builder.isTrue(root.get("alergias")),
+                    builder.isTrue(root.get("manejoNervioso")),
+                    builder.isTrue(root.get("patologiaCronica")),
+                    builder.isNotNull(root.get("notaBanderas")),
+                    builder.exists(alertQuery));
+        };
     }
 
     public static String normalize(String value) {

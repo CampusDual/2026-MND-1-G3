@@ -35,6 +35,8 @@ export interface AvisoClinico {
   progreso?: string;
   motivoDescarte?: MotivoDescarteAviso;
   activo: boolean;
+  alertStatus: 'ACTIVE' | 'DISCARDED' | 'COMPLETED';
+  discardReason?: string;
 }
 
 export interface AvisoPage {
@@ -45,10 +47,19 @@ export interface AvisoPage {
   totalPages: number;
 }
 
+export interface ClinicDailyTaskCount {
+  pendingToday: number;
+}
+
 export interface AvisoClinicoRequest {
   pacienteId: number;
   categoria: CategoriaAvisoClinico;
   titulo: string;
   detalleClinico?: string;
   fechaObjetivo: string;
+  fechaInicio?: string;
+  fechaFin?: string;
+  progreso?: string;
+  alertStatus?: 'ACTIVE' | 'DISCARDED' | 'COMPLETED';
+  discardReason?: string;
 }

@@ -1,6 +1,7 @@
 package com.campusdual.cd2026mnd1g3.model.service;
 
 import com.campusdual.cd2026mnd1g3.api.dto.CambioEstadoAvisoDto;
+import com.campusdual.cd2026mnd1g3.api.dto.ClinicDailyTaskCountDto;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoPaciente;
 import com.campusdual.cd2026mnd1g3.api.enums.MotivoDescarteAviso;
@@ -12,6 +13,8 @@ import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
+import java.util.List;
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -58,7 +61,24 @@ class AvisoClinicoServiceImplTest {
         assertEquals(EstadoPaciente.INACTIVO, aviso.getPaciente().getEstadoPaciente());
         assertFalse(aviso.getPaciente().isActivo());
         assertFalse(aviso.isActivo());
-        verify(avisoRepository).cancelarPendientesPorBaja(eq(1L), eq(20L), anyList());
+        verify(avisoRepository).cancelarPendientesPorBaja(eq(1L), eq(20L), eq(List.of(
+                EstadoAvisoClinico.PENDIENTE,
+                EstadoAvisoClinico.INTENTADO,
+                EstadoAvisoClinico.CONTACTADO,
+                EstadoAvisoClinico.CITA_AGENDADA,
+                EstadoAvisoClinico.POSPUESTA)));
+    }
+
+    @Test
+    void devuelveContadorDeAvisosPendientesParaHoy() {
+        when(avisoRepository.countPendingByClinicAndDate(eq(1L), eq(LocalDate.now()), anyList()))
+                .thenReturn(3L);
+
+        ClinicDailyTaskCountDto result = service.countPendingToday(1L);
+
+        assertEquals(3L, result.pendingToday());
+        verify(avisoRepository).countPendingByClinicAndDate(
+                eq(1L), eq(LocalDate.now()), anyList());
     }
 
     private AvisoClinicoEntity avisoFixture() {

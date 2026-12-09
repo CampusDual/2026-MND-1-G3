@@ -9,8 +9,15 @@ import {
   PacienteClinica,
   PacientePage,
   ConsultaClinica,
-  PropietarioClinica
+  PropietarioClinica,
+  AlertaClinica,
+  ClinicPatientCounts,
+  PropietarioDirectory,
+  ConsultaSoap,
+  CreateConsultaSoapRequest,
+  Veterinarian
 } from './clinica-paciente.models';
+import { UpdatePatientRequest } from './clinica-paciente.models';
 
 @Injectable({ providedIn: 'root' })
 export class ClinicaPacienteService {
@@ -44,28 +51,111 @@ export class ClinicaPacienteService {
   findPacientes(
     search = '',
     page = 0,
-    size = 20
+    size = 20,
+    filter = '',
+    species: EspecieMascota | '' = '',
+    withoutMicrochip = false,
+    breed = ''
   ): Observable<PacientePage> {
     let params = new HttpParams()
       .set('page', page)
       .set('size', size)
       .set('sort', 'nombre,asc');
     if (search.trim()) params = params.set('nombre', search.trim());
+    if (filter) params = params.set('filter', filter);
+    if (species) params = params.set('especie', species);
+    if (withoutMicrochip) params = params.set('sinMicrochip', true);
+    if (breed) params = params.set('raza', breed);
     return this.http.get<PacientePage>('/api/clinica/pacientes', { params });
+  }
+
+  findPropietarios(page = 0, size = 20): Observable<{
+    content: PropietarioDirectory[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+  }> {
+    const params = new HttpParams().set('page', page).set('size', size).set('sort', 'nombre,asc');
+    return this.http.get<{
+      content: PropietarioDirectory[];
+      page: number;
+      size: number;
+      totalElements: number;
+      totalPages: number;
+    }>('/api/clinica/pacientes/owners', { params });
+  }
+
+  patientCounts(): Observable<ClinicPatientCounts> {
+    return this.http.get<ClinicPatientCounts>('/api/clinica/pacientes/summary');
+  }
+
+  addAlert(patientId: number, alertKey: string, label: string): Observable<AlertaClinica> {
+    return this.http.post<AlertaClinica>(`/api/clinica/pacientes/${patientId}/alerts`, {
+      alertKey,
+      label
+    });
+  }
+
+  removeAlert(patientId: number, alertId: number): Observable<void> {
+    return this.http.delete<void>(`/api/clinica/pacientes/${patientId}/alerts/${alertId}`);
+  }
+
+  deletePatient(patientId: number): Observable<void> {
+    return this.http.delete<void>(`/api/clinica/pacientes/${patientId}`);
+  }
+
+  markDeceased(patientId: number): Observable<PacienteClinica> {
+    return this.http.post<PacienteClinica>(
+      `/api/clinica/pacientes/${patientId}/deceased`,
+      { confirmed: true }
+    );
+  }
+
+  updatePatient(patientId: number, request: UpdatePatientRequest): Observable<PacienteClinica> {
+    return this.http.patch<PacienteClinica>(`/api/clinica/pacientes/${patientId}`, request);
   }
 
   findPaciente(id: number): Observable<PacienteClinica> {
     return this.http.get<PacienteClinica>(`/api/clinica/pacientes/${id}`);
   }
 
-  findConsultas(): Observable<ConsultaClinica[]> {
-    return this.http.get<ConsultaClinica[]>('/api/clinica/consultas');
+  findConsultas(patientId?: number): Observable<ConsultaClinica[]> {
+    let params = new HttpParams();
+    if (patientId !== undefined) params = params.set('patientId', patientId);
+    return this.http.get<ConsultaClinica[]>('/api/clinica/consultas', { params });
   }
 
   crearConsulta(request: AltaConsultaClinicaRequest): Observable<ConsultaClinica> {
     return this.http.post<ConsultaClinica>(
       '/api/clinica/consultas',
       request);
+  }
+
+  findSoapConsultations(patientId: number): Observable<ConsultaSoap[]> {
+    return this.http.get<ConsultaSoap[]>(
+      `/api/clinica/pacientes/${patientId}/consultas`
+    );
+  }
+
+  createSoapConsultation(
+    patientId: number,
+    request: CreateConsultaSoapRequest
+  ): Observable<ConsultaSoap> {
+    return this.http.post<ConsultaSoap>(
+      `/api/clinica/pacientes/${patientId}/consultas`,
+      request
+    );
+  }
+
+  deleteSoapConsultation(patientId: number, consultationId: number): Observable<void> {
+    return this.http.delete<void>(
+      `/api/clinica/pacientes/${patientId}/consultas/${consultationId}`
+    );
+  }
+
+  findVeterinarians(): Observable<Veterinarian[]> {
+    return this.http.get<Veterinarian[]>('/api/clinica/veterinarios');
   }
 
 }

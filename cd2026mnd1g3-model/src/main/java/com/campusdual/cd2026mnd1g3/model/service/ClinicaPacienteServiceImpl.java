@@ -3,13 +3,19 @@ package com.campusdual.cd2026mnd1g3.model.service;
 import com.campusdual.cd2026mnd1g3.api.dto.*;
 import com.campusdual.cd2026mnd1g3.api.enums.EspecieMascota;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoPaciente;
+import com.campusdual.cd2026mnd1g3.api.enums.MotivoDescarteAviso;
 import com.campusdual.cd2026mnd1g3.api.service.ClinicaPacienteService;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PropietarioClinicaEntity;
+import com.campusdual.cd2026mnd1g3.model.entity.AlertaClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
+import com.campusdual.cd2026mnd1g3.model.repository.AlertaClinicaRepository;
+import com.campusdual.cd2026mnd1g3.model.repository.AvisoClinicoRepository;
+import com.campusdual.cd2026mnd1g3.model.repository.ConsultaSoapRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PropietarioClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.specification.PacienteClinicaSpecifications;
+import com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -28,18 +35,28 @@ import java.util.Optional;
 public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
     private final PacienteClinicaRepository pacienteRepository;
     private final PropietarioClinicaRepository propietarioRepository;
+    private final AlertaClinicaRepository alertaRepository;
+    private final AvisoClinicoRepository avisoRepository;
+    private final ConsultaSoapRepository soapRepository;
 
     public ClinicaPacienteServiceImpl(PacienteClinicaRepository pacienteRepository,
-                                      PropietarioClinicaRepository propietarioRepository) {
+                                      PropietarioClinicaRepository propietarioRepository,
+                                      AlertaClinicaRepository alertaRepository,
+                                      AvisoClinicoRepository avisoRepository,
+                                      ConsultaSoapRepository soapRepository) {
         this.pacienteRepository = pacienteRepository;
         this.propietarioRepository = propietarioRepository;
+        this.alertaRepository = alertaRepository;
+        this.avisoRepository = avisoRepository;
+        this.soapRepository = soapRepository;
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponseDto<PacienteClinicaDto> findPacientes(
             Long clinicaId, String propietario, String nombre, String microchip,
-            Boolean sinMicrochip, EspecieMascota especie, String raza, Pageable pageable) {
+            Boolean sinMicrochip, EspecieMascota especie, String raza,
+            String filter, Pageable pageable) {
         Specification<PacienteClinicaEntity> specification =
                 Specification.where(PacienteClinicaSpecifications.forClinica(clinicaId))
                         .and(PacienteClinicaSpecifications.active())
@@ -47,7 +64,8 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                         .and(PacienteClinicaSpecifications.name(nombre))
                         .and(PacienteClinicaSpecifications.microchip(microchip, sinMicrochip))
                         .and(PacienteClinicaSpecifications.species(especie))
-                        .and(PacienteClinicaSpecifications.breed(raza));
+                        .and(PacienteClinicaSpecifications.breed(raza))
+                        .and(PacienteClinicaSpecifications.filter(filter));
 
         Sort sort = pageable.getSort().isUnsorted()
                 ? Sort.by(Sort.Direction.ASC, "nombre")
@@ -64,7 +82,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
     @Override
     @Transactional(readOnly = true)
     public PacienteClinicaDto findPaciente(Long clinicaId, Long pacienteId) {
-        return pacienteRepository.findByIdAndClinicaIdAndActivoTrue(pacienteId, clinicaId)
+        return pacienteRepository.findVisiblePatient(clinicaId, pacienteId)
                 .map(this::toDto)
                 .orElseThrow(() -> new ResourceNotFoundException("Paciente", pacienteId));
     }
@@ -100,7 +118,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
     @Override
     @Transactional(readOnly = true)
     public List<PacienteClinicaDto> findMascotasPropietario(Long clinicaId, Long propietarioId) {
-        return pacienteRepository.findByClinicaIdAndPropietarioIdAndActivoTrue(
+        return pacienteRepository.findPetsForOwnerDirectory(
                         clinicaId, propietarioId)
                 .stream()
                 .map(this::toDto)
@@ -145,7 +163,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         };
         razas.addAll(standard);
         if (especie != null) {
-            pacienteRepository.findByClinicaIdAndEspecieAndRazaIsNotNullAndActivoTrue(
+            pacienteRepository.findByClinicaIdAndEspecieAndRazaIsNotNullAndActivoTrueAndDeletedFalse(
                             clinicaId, especie).stream()
                     .map(PacienteClinicaEntity::getRaza)
                     .filter(raza -> raza != null && !raza.isBlank())
@@ -237,6 +255,136 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         return new AltaPacienteResponseDto(toDto(patient), toDto(owner));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponseDto<PropietarioDirectoryDto> findPropietarios(
+            Long clinicaId, Pageable pageable) {
+        Page<PropietarioClinicaEntity> page = propietarioRepository
+                .findByClinicaIdAndActivoTrue(clinicaId, pageable);
+        return new PageResponseDto<>(
+                page.getContent().stream().map(owner -> new PropietarioDirectoryDto(
+                        owner.getId(), owner.getNombre(), owner.getApellidos(),
+                        owner.getDniNif(), owner.getTelefono(), owner.getEmail(),
+                        pacienteRepository.findPetsForOwnerDirectory(clinicaId, owner.getId())
+                                .stream()
+                                .map(pet -> new PropietarioDirectoryDto.PetChipDto(
+                                        pet.getId(), pet.getNombre(), pet.isFallecido()))
+                                .toList())).toList(),
+                page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ClinicPatientCountsDto findPatientCounts(Long clinicaId) {
+        return new ClinicPatientCountsDto(
+                pacienteRepository.countVisiblePatients(clinicaId),
+                pacienteRepository.countPatientsWithAlerts(clinicaId),
+                pacienteRepository.countDeceasedPatients(clinicaId));
+    }
+
+    @Override
+    public AlertaClinicaDto addAlert(
+            Long clinicId, Long patientId, AlertaClinicaRequestDto request) {
+        if (request == null) {
+            throw new IllegalArgumentException("La alerta clínica es obligatoria");
+        }
+        PacienteClinicaEntity patient = pacienteRepository.findVisiblePatient(clinicId, patientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+        AlertaClinicaEntity alert = alertaRepository
+                .findByClinicIdAndPatientIdAndAlertKey(clinicId, patientId, request.alertKey())
+                .orElseGet(AlertaClinicaEntity::new);
+        alert.setClinicId(clinicId);
+        alert.setPatientId(patient.getId());
+        alert.setAlertKey(request.alertKey());
+        alert.setLabel(request.label().trim());
+        alert.setActive(true);
+        AlertaClinicaEntity saved = alertaRepository.save(alert);
+        return new AlertaClinicaDto(saved.getId(), saved.getAlertKey(), saved.getLabel());
+    }
+
+    @Override
+    public void removeAlert(Long clinicId, Long patientId, Long alertId) {
+        pacienteRepository.findVisiblePatient(clinicId, patientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+        AlertaClinicaEntity alert = alertaRepository
+                .findByIdAndClinicIdAndPatientId(alertId, clinicId, patientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Alerta clínica", alertId));
+        alertaRepository.delete(alert);
+    }
+
+    @Override
+    public PacienteClinicaDto markDeceased(Long clinicId, Long patientId, boolean confirmed) {
+        if (!confirmed) {
+            throw new IllegalArgumentException("Se requiere doble confirmación para la baja");
+        }
+        PacienteClinicaEntity patient = pacienteRepository.findVisiblePatient(clinicId, patientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+        patient.setFallecido(true);
+        patient.setActivo(false);
+        patient.setEstadoPaciente(EstadoPaciente.INACTIVO);
+        avisoRepository.cancelarPendientesPorBaja(clinicId, patientId, List.of(
+                EstadoAvisoClinico.PENDIENTE, EstadoAvisoClinico.INTENTADO,
+                EstadoAvisoClinico.CONTACTADO, EstadoAvisoClinico.CITA_AGENDADA,
+                EstadoAvisoClinico.POSPUESTA));
+        return toDto(patient);
+    }
+
+    @Override
+    public PacienteClinicaDto updatePatient(
+            Long clinicId, Long patientId, UpdatePatientRequestDto request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Los datos del paciente son obligatorios");
+        }
+        PacienteClinicaEntity patient = pacienteRepository.findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(
+                        patientId, clinicId)
+                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+        if (request.microchip() != null && !request.microchip().isBlank()) {
+            String microchip = request.microchip().trim();
+            pacienteRepository.findByClinicaIdAndMicrochip(clinicId, microchip)
+                    .filter(existing -> !existing.getId().equals(patientId))
+                    .ifPresent(existing -> {
+                        throw new IllegalArgumentException("Ya existe un paciente con ese microchip");
+                    });
+            patient.setMicrochip(microchip);
+        } else {
+            patient.setMicrochip(null);
+        }
+        patient.setRaza(normalizeBreed(request.breed()));
+        patient.setRazaNormalizada(request.breed() == null
+                ? null : PacienteClinicaSpecifications.normalize(request.breed()));
+        if (request.sterilization() != null) {
+            patient.setEsterilizado(request.sterilization());
+        }
+        patient.setPesoInicial(request.weight());
+        return toDto(patient);
+    }
+
+    @Override
+    public void deletePatient(Long clinicId, Long patientId) {
+        PacienteClinicaEntity patient = pacienteRepository
+                .findByIdAndClinicaIdAndDeletedFalse(patientId, clinicId)
+                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+
+        patient.setDeleted(true);
+        patient.setDeletedAt(LocalDateTime.now());
+        patient.setActivo(false);
+        patient.setEstadoPaciente(EstadoPaciente.INACTIVO);
+        patient.setMicrochip(null);
+        pacienteRepository.save(patient);
+
+        soapRepository.softDeletePatientConsultations(clinicId, patientId);
+        avisoRepository.cancelFuturePendingForDeletedPatient(
+                clinicId,
+                patientId,
+                List.of(EstadoAvisoClinico.PENDIENTE,
+                        EstadoAvisoClinico.INTENTADO,
+                        EstadoAvisoClinico.CONTACTADO,
+                        EstadoAvisoClinico.CITA_AGENDADA,
+                        EstadoAvisoClinico.POSPUESTA),
+                EstadoAvisoClinico.DESCARTADA,
+                MotivoDescarteAviso.OTRO);
+    }
+
     private void validateRequest(AltaPacienteRequestDto request) {
         if (request == null) {
             throw new IllegalArgumentException("La solicitud de alta es obligatoria");
@@ -284,7 +432,13 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                 patient.getPesoInicial(), patient.getUnidadPeso(), patient.isAlergias(),
                 patient.isManejoNervioso(), patient.isPatologiaCronica(),
                 patient.getNotaBanderas(), patient.getEstadoPaciente(),
-                toDto(patient.getPropietario()));
+                toDto(patient.getPropietario()), patient.isFallecido(),
+                alertaRepository.findByClinicIdAndPatientIdAndActiveTrueOrderByLabelAsc(
+                                patient.getClinicaId(), patient.getId())
+                        .stream()
+                        .map(alert -> new AlertaClinicaDto(
+                                alert.getId(), alert.getAlertKey(), alert.getLabel()))
+                        .toList());
     }
 
     private PropietarioClinicaDto toDto(PropietarioClinicaEntity owner) {
@@ -292,7 +446,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                 owner.getId(), owner.getNombre(), owner.getApellidos(),
                 owner.getDniNif(), owner.getTelefono(), owner.getEmail(),
                 owner.isNotificacionesInternas(),
-                pacienteRepository.countByClinicaIdAndPropietarioIdAndActivoTrue(
+                pacienteRepository.countByClinicaIdAndPropietarioIdAndActivoTrueAndDeletedFalse(
                         owner.getClinicaId(), owner.getId()));
     }
 }
