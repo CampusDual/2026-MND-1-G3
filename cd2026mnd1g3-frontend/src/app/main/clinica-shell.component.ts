@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
@@ -11,6 +11,14 @@ import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { httpErrorMessage } from '../core/http-error-message';
 import { ToastOutletComponent } from '../shared/toast-outlet/toast-outlet.component';
 import { EMPTY, catchError, startWith, switchMap } from 'rxjs';
+
+/** Rol que se muestra si el usuario tiene varios, de más a menos relevante en clínica. */
+const ROLE_ORDER: string[] = ['ROLE_CLINIC_ADMIN', 'ROLE_VETERINARIAN', 'ROLE_FARM_MANAGER'];
+const ROLE_LABELS: Record<string, string> = {
+  ROLE_CLINIC_ADMIN: 'Administrador de clínica',
+  ROLE_VETERINARIAN: 'Veterinario',
+  ROLE_FARM_MANAGER: 'Gestor de explotación'
+};
 
 /** Marco de navegación aislado para las pantallas de clínica veterinaria. */
 @Component({
@@ -38,6 +46,14 @@ export class ClinicaShellComponent {
   readonly userMenuOpen = signal(false);
   readonly pendingToday = signal<number | null>(null);
   readonly dailyCountError = signal('');
+  /** Nombre, inicial y rol del usuario conectado para el menú de usuario. */
+  readonly userName = computed<string>(() => this.auth.user()?.username ?? 'Usuario');
+  readonly userInitial = computed<string>(() => this.userName().charAt(0).toUpperCase());
+  readonly userRole = computed<string>(() => {
+    const roles: string[] = this.auth.user()?.roles ?? [];
+    const known: string | undefined = ROLE_ORDER.find((role: string) => roles.includes(role));
+    return known ? ROLE_LABELS[known] : 'Sin rol';
+  });
   readonly todayLabel = new Intl.DateTimeFormat('es-ES', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   }).format(new Date()).replace(/^./u, letter => letter.toLocaleUpperCase('es-ES'));

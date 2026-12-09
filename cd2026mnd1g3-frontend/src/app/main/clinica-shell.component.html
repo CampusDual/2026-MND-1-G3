@@ -47,8 +47,8 @@
         }
         <button class="user-button" type="button" [attr.aria-expanded]="userMenuOpen()"
           (click)="toggleUserMenu()">
-          <span class="user-avatar">V</span>
-          <span class="user-copy"><strong>Equipo clínico</strong><small>Veterinario</small></span>
+          <span class="user-avatar">{{ userInitial() }}</span>
+          <span class="user-copy"><strong>{{ userName() }}</strong><small>{{ userRole() }}</small></span>
           <svg lucideChevronDown aria-hidden="true" [strokeWidth]="1.75"></svg>
         </button>
       </div>

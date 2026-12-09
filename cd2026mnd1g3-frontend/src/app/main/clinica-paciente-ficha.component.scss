@@ -76,6 +76,9 @@ textarea { resize: vertical; }
 .medication-block h3 { margin: 0; }
 .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
 .management-grid .panel { margin: 0; }
+.alert-flags { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 14px; padding: 0; border: 0; }
+.alert-flags legend { width: 100%; margin-bottom: 6px; font-size: 12px; color: var(--text-muted); }
+.alert-flags label { display: inline-flex; align-items: center; gap: 6px; }
 .alert-list { display: grid; gap: 8px; }
 .alert-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .remove-alert { border: 0; background: transparent; color: var(--danger-text); font-size: 11px; cursor: pointer; }

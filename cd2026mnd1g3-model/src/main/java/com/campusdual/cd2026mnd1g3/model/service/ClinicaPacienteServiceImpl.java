@@ -25,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -356,7 +357,48 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
             patient.setEsterilizado(request.sterilization());
         }
         patient.setPesoInicial(request.weight());
+        applyIdentityChanges(patient, request);
         return toDto(patient);
+    }
+
+    /**
+     * Aplica los cambios opcionales de identidad y banderas clínicas; los campos nulos no se tocan.
+     *
+     * @param patient paciente que se está editando
+     * @param request datos recibidos
+     * @throws IllegalArgumentException si el nombre está vacío o la fecha de nacimiento es futura
+     */
+    private void applyIdentityChanges(PacienteClinicaEntity patient, UpdatePatientRequestDto request) {
+        if (request.name() != null) {
+            String name = request.name().trim();
+            if (name.isEmpty()) {
+                throw new IllegalArgumentException("El nombre del paciente no puede estar vacío");
+            }
+            patient.setNombre(name);
+            patient.setNombreNormalizado(PacienteClinicaSpecifications.normalize(name));
+        }
+        if (request.sex() != null) {
+            patient.setSexo(request.sex());
+        }
+        if (request.birthDate() != null) {
+            if (request.birthDate().isAfter(LocalDate.now())) {
+                throw new IllegalArgumentException("La fecha de nacimiento no puede ser futura");
+            }
+            // Una fecha exacta sustituye a la edad estimada del alta.
+            patient.setFechaNacimiento(request.birthDate());
+            patient.setFechaNacimientoEstimada(false);
+            patient.setEdadAproxAnos(null);
+            patient.setEdadAproxMeses(null);
+        }
+        if (request.allergies() != null) {
+            patient.setAlergias(request.allergies());
+        }
+        if (request.nervousHandling() != null) {
+            patient.setManejoNervioso(request.nervousHandling());
+        }
+        if (request.chronicCondition() != null) {
+            patient.setPatologiaCronica(request.chronicCondition());
+        }
     }
 
     @Override

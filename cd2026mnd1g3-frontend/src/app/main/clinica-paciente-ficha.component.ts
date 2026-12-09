@@ -14,8 +14,11 @@ import { ClinicaVacuna, ClinicaVacunaRequest, ClinicAlertStatus } from '../core/
 import { ClinicaVacunaService } from '../core/clinica-vacuna.service';
 import { ClinicaPacienteService } from '../core/clinica-paciente.service';
 import {
-  ConsultaSoap, EstadoEsterilizacion, PacienteClinica, Veterinarian
+  ConsultaSoap, EstadoEsterilizacion, PacienteClinica, SexoMascota, UpdatePatientRequest, Veterinarian
 } from '../core/clinica-paciente.models';
+
+/** Banderas clínicas marcadas en el alta que se pueden activar o desactivar desde la ficha. */
+type PatientFlag = 'allergies' | 'nervousHandling' | 'chronicCondition';
 import { httpErrorMessage } from '../core/http-error-message';
 import { ToastService } from '../core/toast.service';
 import { Medication, MedicationLine } from '../core/medication.models';
@@ -103,7 +106,18 @@ export class ClinicaPacienteFichaComponent {
     plan: ['', Validators.maxLength(2000)]
   });
 
+  readonly savingFlag = signal(false);
+  readonly patientFlags: { key: PatientFlag; label: string }[] = [
+    { key: 'allergies', label: 'Alergias' },
+    { key: 'nervousHandling', label: 'Manejo especial' },
+    { key: 'chronicCondition', label: 'Patología crónica' }
+  ];
+  readonly today = this.localDate();
+
   readonly managementForm = new FormGroup({
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
+    sex: new FormControl<SexoMascota>('DESCONOCIDO', { nonNullable: true }),
+    birthDate: new FormControl('', { nonNullable: true }),
     breed: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
     microchip: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(30)] }),
     sterilization: new FormControl<EstadoEsterilizacion>('DESCONOCIDO', { nonNullable: true }),
@@ -151,6 +165,10 @@ export class ClinicaPacienteFichaComponent {
         this.vaccines.set(data.vaccines);
         this.vaccineLoading.set(false);
         this.managementForm.patchValue({
+          name: data.patient.nombre,
+          sex: data.patient.sexo,
+          // Con edad estimada no hay fecha exacta que mostrar; el campo queda vacío hasta que se indique.
+          birthDate: data.patient.fechaNacimientoEstimada ? '' : data.patient.fechaNacimiento ?? '',
           breed: data.patient.raza ?? '',
           microchip: data.patient.microchip ?? '',
           sterilization: data.patient.esterilizado,
@@ -597,12 +615,19 @@ export class ClinicaPacienteFichaComponent {
     const patient = this.patient();
     if (!patient) return;
     const form = this.managementForm.getRawValue();
+    if (form.birthDate && form.birthDate > this.today) {
+      this.error.set('La fecha de nacimiento no puede ser futura.');
+      return;
+    }
     this.savingPatientData.set(true);
     this.patientsService.updatePatient(patient.id, {
       breed: form.breed.trim() || undefined,
       microchip: form.microchip.trim() || undefined,
       sterilization: form.sterilization,
-      weight: form.weight ?? undefined
+      weight: form.weight ?? undefined,
+      name: form.name.trim(),
+      sex: form.sex,
+      birthDate: form.birthDate || undefined
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => {
         this.patient.set(updated);
@@ -614,6 +639,46 @@ export class ClinicaPacienteFichaComponent {
         this.error.set(httpErrorMessage(error, 'No se pudieron guardar los datos.'));
       }
     });
+  }
+
+  /**
+   * Activa o desactiva una bandera clínica del alta y la guarda al momento.
+   * Se envían los datos ya guardados del paciente, no los del formulario, para no guardar ediciones a medias.
+   */
+  toggleFlag(flag: PatientFlag, event: Event): void {
+    const patient = this.patient();
+    const input: HTMLInputElement | null = event.target instanceof HTMLInputElement ? event.target : null;
+    if (!patient || !input || this.savingFlag()) return;
+    const checked: boolean = input.checked;
+    const request: UpdatePatientRequest = {
+      breed: patient.raza ?? undefined,
+      microchip: patient.microchip ?? undefined,
+      sterilization: patient.esterilizado,
+      weight: patient.pesoInicial ?? undefined,
+      [flag]: checked
+    };
+    this.error.set('');
+    this.success.set('');
+    this.savingFlag.set(true);
+    this.patientsService.updatePatient(patient.id, request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: updated => {
+        this.patient.set(updated);
+        this.savingFlag.set(false);
+      },
+      error: error => {
+        // Se recarga el paciente guardado para que la casilla vuelva a su estado real.
+        this.patient.set({ ...patient });
+        this.savingFlag.set(false);
+        this.error.set(httpErrorMessage(error, 'No se pudo guardar la alerta.'));
+      }
+    });
+  }
+
+  /** Estado actual de una bandera clínica del paciente. */
+  flagValue(patient: PacienteClinica, flag: PatientFlag): boolean {
+    return flag === 'allergies' ? patient.alergias
+      : flag === 'nervousHandling' ? patient.manejoNervioso
+      : patient.patologiaCronica;
   }
 
   addClinicalAlert(): void {

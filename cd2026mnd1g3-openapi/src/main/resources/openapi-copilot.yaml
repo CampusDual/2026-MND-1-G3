@@ -98,7 +98,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalServer'}
     patch:
-      summary: Actualiza datos maestros permitidos del paciente
+      summary: Actualiza datos maestros, identidad y banderas clínicas del paciente
       parameters:
         - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
       requestBody:
@@ -1530,11 +1530,24 @@ components:
         label: {type: string, minLength: 1, maxLength: 120}
     UpdatePatientRequest:
       type: object
+      description: >-
+        breed, microchip y weight se sustituyen siempre (null los vacía). El resto de campos son
+        opcionales: si se omiten o son null, no cambian.
       properties:
         breed: {type: string, maxLength: 100, nullable: true}
         microchip: {type: string, maxLength: 30, nullable: true}
         sterilization: {$ref: '#/components/schemas/EstadoEsterilizacion'}
         weight: {type: number, exclusiveMinimum: 0, nullable: true}
+        name: {type: string, minLength: 1, maxLength: 100, nullable: true, description: 'No puede quedar vacío (400).'}
+        sex: {$ref: '#/components/schemas/SexoMascota'}
+        birthDate:
+          type: string
+          format: date
+          nullable: true
+          description: 'Fecha exacta yyyy-MM-dd, no futura (400). Sustituye a la edad estimada del alta.'
+        allergies: {type: boolean, nullable: true}
+        nervousHandling: {type: boolean, nullable: true}
+        chronicCondition: {type: boolean, nullable: true}
     MarkPatientDeceasedRequest:
       type: object
       required: [confirmed]

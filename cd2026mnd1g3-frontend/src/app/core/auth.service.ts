@@ -2,6 +2,12 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Injectable, signal } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
 
+/** Usuario con sesión iniciada, tal como lo devuelve /api/users. */
+export interface SessionUser {
+  username: string;
+  roles: string[];
+}
+
 /**
  * Servicio de autenticación mínimo con Basic Auth contra el backend.
  */
@@ -12,11 +18,16 @@ export class AuthService {
   private readonly authenticatedSignal = signal<boolean>(false);
   private readonly authHeaderSignal = signal<string>('');
   private readonly errorMessageSignal = signal<string>('');
+  private readonly userStorageKey: string = 'vetcontrol.user';
+  private readonly userSignal = signal<SessionUser | null>(null);
+  /** Usuario conectado; null si no hay sesión. */
+  readonly user = this.userSignal.asReadonly();
 
   constructor(private readonly http: HttpClient) {
     const storedAuthHeader = sessionStorage.getItem(this.sessionStorageKey);
     this.authHeaderSignal.set(storedAuthHeader ?? '');
     this.authenticatedSignal.set(Boolean(storedAuthHeader));
+    this.userSignal.set(this.readStoredUser());
   }
 
   isAuthenticated(): boolean {
@@ -42,8 +53,12 @@ export class AuthService {
 
     this.errorMessageSignal.set('');
 
-    return this.http.get<unknown[]>(this.usersPath, { headers }).pipe(
-      map(() => {
+    return this.http.get<SessionUser[]>(this.usersPath, { headers }).pipe(
+      map((users: SessionUser[]) => {
+        const found: SessionUser | undefined = users?.find((user: SessionUser) => user.username === normalizedUsername);
+        const sessionUser: SessionUser = { username: normalizedUsername, roles: found?.roles ?? [] };
+        this.userSignal.set(sessionUser);
+        sessionStorage.setItem(this.userStorageKey, JSON.stringify(sessionUser));
         this.authHeaderSignal.set(authHeader);
         this.authenticatedSignal.set(true);
         sessionStorage.setItem(this.sessionStorageKey, authHeader);
@@ -68,9 +83,29 @@ export class AuthService {
     this.authenticatedSignal.set(false);
     this.errorMessageSignal.set('');
     sessionStorage.removeItem(this.sessionStorageKey);
+    this.userSignal.set(null);
+    sessionStorage.removeItem(this.userStorageKey);
   }
 
   getAuthHeader(): string {
     return this.authHeaderSignal();
+  }
+
+  /**
+   * Recupera el usuario guardado en la sesión del navegador.
+   *
+   * @returns el usuario, o null si no existe o el valor guardado no es válido
+   */
+  private readStoredUser(): SessionUser | null {
+    const stored: string | null = sessionStorage.getItem(this.userStorageKey);
+    if (!stored) {
+      return null;
+    }
+    try {
+      const parsed: SessionUser = JSON.parse(stored) as SessionUser;
+      return typeof parsed.username === 'string' && Array.isArray(parsed.roles) ? parsed : null;
+    } catch {
+      return null;
+    }
   }
 }

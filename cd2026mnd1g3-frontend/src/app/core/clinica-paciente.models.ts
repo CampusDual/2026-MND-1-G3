@@ -91,11 +91,19 @@ export interface AltaPacienteRequest {
   notaBanderas?: string;
 }
 
+/** breed, microchip y weight se sustituyen siempre; el resto, si se omite, no cambia. */
 export interface UpdatePatientRequest {
   breed?: string;
   microchip?: string;
   sterilization: EstadoEsterilizacion;
   weight?: number;
+  name?: string;
+  sex?: SexoMascota;
+  /** Fecha local en formato yyyy-MM-dd. */
+  birthDate?: string;
+  allergies?: boolean;
+  nervousHandling?: boolean;
+  chronicCondition?: boolean;
 }
 
 export interface AltaPacienteResponse {

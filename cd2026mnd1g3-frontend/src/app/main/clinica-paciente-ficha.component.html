@@ -306,6 +306,13 @@
         <article class="panel">
           <h2>Datos maestros</h2>
           <form [formGroup]="managementForm" (ngSubmit)="savePatientData()">
+            <label>Nombre<input formControlName="name" maxlength="100" required></label>
+            <label>Sexo<select formControlName="sex">
+              <option value="MACHO">Macho</option><option value="HEMBRA">Hembra</option><option value="DESCONOCIDO">Sin dato</option>
+            </select></label>
+            <label>Fecha de nacimiento<input type="date" formControlName="birthDate" [max]="today">
+              @if (pet.fechaNacimientoEstimada) { <small class="muted">Ahora tiene edad estimada ({{ ageLabel(pet) }}). Si indicas la fecha exacta, la sustituye.</small> }
+            </label>
             <label>Raza<input formControlName="breed" maxlength="100"></label>
             <label>Microchip<input formControlName="microchip" maxlength="30"></label>
             <label>Esterilización<select formControlName="sterilization">
@@ -317,12 +324,19 @@
         </article>
         <article class="panel">
           <h2>Alertas clínicas</h2>
+          <fieldset class="alert-flags" [disabled]="savingFlag()">
+            <legend>Marcadas en el alta</legend>
+            @for (flag of patientFlags; track flag.key) {
+              <label><input type="checkbox" [checked]="flagValue(pet, flag.key)"
+                (change)="toggleFlag(flag.key, $event)"> {{ flag.label }}</label>
+            }
+          </fieldset>
           <div class="alert-list">
             @for (alert of pet.alertasClinicas; track alert.id) {
               <div class="alert-entry"><span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>{{ alert.label }}</span>
                 <button type="button" class="remove-alert" aria-label="Eliminar alerta" (click)="removeClinicalAlert(alert.id)">Eliminar</button>
               </div>
-            } @empty { <p class="muted">No hay alertas personalizadas.</p> }
+            } @empty { <p class="muted">Sin otras alertas.</p> }
           </div>
           <div class="add-alert">
             <label for="alert-draft">Añadir etiqueta</label>
