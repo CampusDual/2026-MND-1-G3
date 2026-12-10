@@ -7,6 +7,10 @@ export interface ClinicaCita {
   endsAt?: string;
   notes?: string;
   status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  alergias: boolean;
+  detalleAlergias?: string;
+  patologiaCronica: boolean;
+  detallePatologia?: string;
 }
 
 export interface ClinicaCitaRequest {

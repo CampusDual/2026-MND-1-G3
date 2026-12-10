@@ -1,29 +1,95 @@
-<main class="home">
-  <header>
-    <span class="eyebrow">VETCONTROL · CLÍNICA</span>
-    <h1>Inicio</h1>
-    <p>Selecciona una sección para continuar.</p>
+<main class="clinic-home">
+  <header class="page-header">
+    <div>
+      <span class="eyebrow">VETCONTROL · CLÍNICA</span>
+      <h1>Mascotas y medicamentos</h1>
+      <p>Pacientes registrados con sus tutores y el inventario actual de la clínica.</p>
+    </div>
+    <a class="primary-link" routerLink="/clinica/pacientes/nueva">+ Alta de paciente</a>
   </header>
-  <section class="cards" aria-label="Secciones de clínica">
-    <a class="card" routerLink="/clinica/pacientes">
-      <span class="icon">🐾</span><h2>Pacientes</h2>
-      @if (patientCount() !== null) { <strong>{{ patientCount() }} <small>pacientes</small></strong> }
-      <span>Consultar el directorio y las fichas clínicas.</span>
-    </a>
-    <a class="card" routerLink="/clinica/pacientes/nueva">
-      <span class="icon">＋</span><h2>Nueva mascota</h2>
-      <span>Registrar una mascota y su propietario.</span>
-    </a>
-    <a class="card" routerLink="/clinica/avisos">
-      <span class="icon">◷</span><h2>Avisos</h2>
-      @if (noticeCount() !== null) { <strong>{{ noticeCount() }} <small>avisos</small></strong> }
-      <span>Revisar el tablero de avisos clínicos.</span>
-    </a>
-    <a class="card" routerLink="/clinica/inventario">
-      <span class="icon">▤</span><h2>Inventario</h2>
-      @if (lowStockCount() !== null) { <strong>{{ lowStockCount() }} <small>bajo mínimo</small></strong> }
-      @if (inventoryError()) { <small role="status">{{ inventoryError() }}</small> }
-      <span>Gestionar stock, compras y movimientos.</span>
-    </a>
-  </section>
+
+  <div class="content-grid">
+    <section class="data-section" aria-labelledby="patients-heading">
+      <header class="section-header">
+        <div>
+          <h2 id="patients-heading">Mascotas y tutores</h2>
+          <p>{{ patients().length }} pacientes registrados</p>
+        </div>
+        <a routerLink="/clinica/pacientes">Ver directorio</a>
+      </header>
+
+      @if (patientsLoading()) {
+        <p class="state-message" role="status">Cargando mascotas…</p>
+      } @else if (patientsError()) {
+        <div class="state-message error" role="alert">
+          <p>{{ patientsError() }}</p>
+          <button type="button" (click)="retryPatients()">Reintentar</button>
+        </div>
+      } @else if (patients().length === 0) {
+        <p class="state-message">No hay mascotas registradas.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Mascota</th><th>Tutor</th><th>Contacto</th></tr>
+            </thead>
+            <tbody>
+              @for (patient of patients(); track patient.id) {
+                <tr>
+                  <td>
+                    <a class="patient-link" [routerLink]="['/clinica/pacientes', patient.id]">
+                      {{ patient.nombre }}
+                    </a>
+                    <small>{{ speciesLabel(patient.especie) }} · {{ patient.raza || 'Sin raza' }}</small>
+                  </td>
+                  <td>{{ patient.propietario.nombre }} {{ patient.propietario.apellidos }}</td>
+                  <td>{{ patient.propietario.telefono || 'Sin teléfono' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="data-section" aria-labelledby="medications-heading">
+      <header class="section-header">
+        <div>
+          <h2 id="medications-heading">Medicamentos</h2>
+          <p>{{ medications().length }} registrados</p>
+        </div>
+        <a routerLink="/clinica/inventario">Ver inventario</a>
+      </header>
+
+      @if (medicationsLoading()) {
+        <p class="state-message" role="status">Cargando medicamentos…</p>
+      } @else if (medicationsError()) {
+        <div class="state-message error" role="alert">
+          <p>{{ medicationsError() }}</p>
+          <button type="button" (click)="retryMedications()">Reintentar</button>
+        </div>
+      } @else if (medications().length === 0) {
+        <p class="state-message">No hay medicamentos registrados.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Medicamento</th><th>Stock</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+              @for (medication of medications(); track medication.id) {
+                <tr>
+                  <td>{{ medication.name }}<small>{{ medication.unit }}</small></td>
+                  <td class="numeric">
+                    {{ medication.stock === null ? 'Sin control' : (medication.stock | number:'1.0-2') }}
+                  </td>
+                  <td><span [class]="'status ' + medication.state">{{ medicationStateLabel(medication.state) }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
 </main>

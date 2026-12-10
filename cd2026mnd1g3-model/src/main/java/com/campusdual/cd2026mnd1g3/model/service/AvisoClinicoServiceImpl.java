@@ -231,6 +231,8 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
         return new AvisoClinicoDto(
                 aviso.getId(), aviso.getClinicaId(), paciente.getId(), owner.getId(),
                 paciente.getNombre(),
+                paciente.isAlergias(), paciente.getDetalleAlergias(),
+                paciente.isPatologiaCronica(), paciente.getDetallePatologia(),
                 owner.getNombre() + " " + owner.getApellidos(),
                 owner.getTelefono(), owner.getEmail(),
                 aviso.getCategoria(), aviso.getTitulo(), aviso.getDetalleClinico(),

@@ -110,6 +110,9 @@ public class CitaClinicaServiceImpl implements CitaClinicaService {
                 appointment.getId(), appointment.getPatient().getId(),
                 appointment.getPatient().getNombre(), appointment.getTitle(),
                 appointment.getStartsAt(), appointment.getEndsAt(), appointment.getNotes(),
-                appointment.getStatus());
+                appointment.getStatus(), appointment.getPatient().isAlergias(),
+                appointment.getPatient().getDetalleAlergias(),
+                appointment.getPatient().isPatologiaCronica(),
+                appointment.getPatient().getDetallePatologia());
     }
 }

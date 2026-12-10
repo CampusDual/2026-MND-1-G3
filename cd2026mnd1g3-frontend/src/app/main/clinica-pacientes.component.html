@@ -125,10 +125,10 @@
                     @for (alert of patient.alertasClinicas; track alert.id) {
                       <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>{{ alert.label }}</span>
                     }
-                    @if (patient.alergias) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Alergias</span> }
+                    @if (patient.alergias) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Alergia: {{ patient.detalleAlergias || 'sin especificar' }}</span> }
                     @if (patient.manejoNervioso) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Manejo especial</span> }
-                    @if (patient.patologiaCronica) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Patología crónica</span> }
-                    @if (!patient.alertasClinicas.length && !patient.alergias && !patient.manejoNervioso && !patient.patologiaCronica && !patient.notaBanderas) { <span class="no-alert">—</span> }
+                    @if (patient.patologiaCronica) { <span class="danger-chip"><svg lucideTriangleAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Patología: {{ patient.detallePatologia || 'sin especificar' }}</span> }
+                    @if (!patient.alertasClinicas.length && !patient.alergias && !patient.manejoNervioso && !patient.patologiaCronica && !patient.detalleAlergias && !patient.detallePatologia && !patient.notaBanderas) { <span class="no-alert">—</span> }
                     @if (patient.notaBanderas) { <span class="danger-chip">{{ patient.notaBanderas }}</span> }
                   </td>
                 </tr>

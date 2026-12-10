@@ -34,7 +34,7 @@ import {
   LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideBellOff, LucideRotateCcw
 } from '@lucide/angular';
 
-/** Ficha clínica del paciente, historial SOAP y avisos asociados. */
+/** Ficha clínica del paciente, historial clínico y avisos asociados. */
 @Component({
   selector: 'app-clinica-paciente-ficha',
   standalone: true,
@@ -121,7 +121,9 @@ export class ClinicaPacienteFichaComponent {
     breed: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
     microchip: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(30)] }),
     sterilization: new FormControl<EstadoEsterilizacion>('DESCONOCIDO', { nonNullable: true }),
-    weight: new FormControl<number | null>(null, [Validators.min(0.01)])
+    weight: new FormControl<number | null>(null, [Validators.min(0.01)]),
+    detalleAlergias: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] }),
+    detallePatologia: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] })
   });
   readonly alertDraft = new FormControl(this.alertOptions[0], { nonNullable: true });
 
@@ -172,7 +174,9 @@ export class ClinicaPacienteFichaComponent {
           breed: data.patient.raza ?? '',
           microchip: data.patient.microchip ?? '',
           sterilization: data.patient.esterilizado,
-          weight: data.patient.pesoInicial ?? null
+          weight: data.patient.pesoInicial ?? null,
+          detalleAlergias: data.patient.detalleAlergias ?? '',
+          detallePatologia: data.patient.detallePatologia ?? ''
         }, { emitEvent: false });
         this.loading.set(false);
       },
@@ -627,7 +631,9 @@ export class ClinicaPacienteFichaComponent {
       weight: form.weight ?? undefined,
       name: form.name.trim(),
       sex: form.sex,
-      birthDate: form.birthDate || undefined
+      birthDate: form.birthDate || undefined,
+      detalleAlergias: form.detalleAlergias.trim(),
+      detallePatologia: form.detallePatologia.trim()
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => {
         this.patient.set(updated);
@@ -663,6 +669,10 @@ export class ClinicaPacienteFichaComponent {
     this.patientsService.updatePatient(patient.id, request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => {
         this.patient.set(updated);
+        this.managementForm.patchValue({
+          detalleAlergias: updated.detalleAlergias ?? '',
+          detallePatologia: updated.detallePatologia ?? ''
+        }, { emitEvent: false });
         this.savingFlag.set(false);
       },
       error: error => {

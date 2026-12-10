@@ -31,8 +31,10 @@ export interface PacienteClinica {
   pesoInicial?: number;
   unidadPeso?: 'kg' | 'g';
   alergias: boolean;
+  detalleAlergias?: string;
   manejoNervioso: boolean;
   patologiaCronica: boolean;
+  detallePatologia?: string;
   notaBanderas?: string;
   estadoPaciente: EstadoPaciente;
   propietario: PropietarioClinica;
@@ -86,8 +88,10 @@ export interface AltaPacienteRequest {
   esterilizado: EstadoEsterilizacion;
   pesoInicial?: number;
   alergias: boolean;
+  detalleAlergias?: string;
   manejoNervioso: boolean;
   patologiaCronica: boolean;
+  detallePatologia?: string;
   notaBanderas?: string;
 }
 
@@ -104,6 +108,8 @@ export interface UpdatePatientRequest {
   allergies?: boolean;
   nervousHandling?: boolean;
   chronicCondition?: boolean;
+  detalleAlergias?: string;
+  detallePatologia?: string;
 }
 
 export interface AltaPacienteResponse {
@@ -127,6 +133,10 @@ export interface ConsultaClinica {
   especie: EspecieMascota;
   raza?: string;
   microchip?: string;
+  alergias: boolean;
+  detalleAlergias?: string;
+  patologiaCronica: boolean;
+  detallePatologia?: string;
   propietarioId: number;
   nombrePropietario: string;
   apellidosPropietario: string;

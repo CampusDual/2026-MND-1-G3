@@ -4,4 +4,6 @@ import java.time.LocalDateTime;
 
 public record CitaClinicaDto(
         Long id, Long patientId, String patientName, String title,
-        LocalDateTime startsAt, LocalDateTime endsAt, String notes, String status) {}
+        LocalDateTime startsAt, LocalDateTime endsAt, String notes, String status,
+        boolean alergias, String detalleAlergias,
+        boolean patologiaCronica, String detallePatologia) {}

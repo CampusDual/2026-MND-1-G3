@@ -24,7 +24,9 @@ public record AltaPacienteRequestDto(
         @NotNull EstadoEsterilizacion esterilizado,
         @DecimalMin("0.01") Double pesoInicial,
         boolean alergias,
+        @Size(max = 255) String detalleAlergias,
         boolean manejoNervioso,
         boolean patologiaCronica,
+        @Size(max = 255) String detallePatologia,
         @Size(max = 500) String notaBanderas
 ) {}

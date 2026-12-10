@@ -247,8 +247,12 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         patient.setPesoInicial(request.pesoInicial());
         patient.setUnidadPeso(weightUnit(request.especie()));
         patient.setAlergias(request.alergias());
+        patient.setDetalleAlergias(request.alergias()
+                ? normalizeClinicalDetail(request.detalleAlergias()) : null);
         patient.setManejoNervioso(request.manejoNervioso());
         patient.setPatologiaCronica(request.patologiaCronica());
+        patient.setDetallePatologia(request.patologiaCronica()
+                ? normalizeClinicalDetail(request.detallePatologia()) : null);
         patient.setNotaBanderas(request.notaBanderas());
         patient.setEstadoPaciente(EstadoPaciente.ACTIVO);
         patient = pacienteRepository.save(patient);
@@ -393,11 +397,25 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         if (request.allergies() != null) {
             patient.setAlergias(request.allergies());
         }
+        if (request.detalleAlergias() != null) {
+            patient.setDetalleAlergias(patient.isAlergias()
+                    ? normalizeClinicalDetail(request.detalleAlergias()) : null);
+        }
+        if (!patient.isAlergias()) {
+            patient.setDetalleAlergias(null);
+        }
         if (request.nervousHandling() != null) {
             patient.setManejoNervioso(request.nervousHandling());
         }
         if (request.chronicCondition() != null) {
             patient.setPatologiaCronica(request.chronicCondition());
+        }
+        if (request.detallePatologia() != null) {
+            patient.setDetallePatologia(patient.isPatologiaCronica()
+                    ? normalizeClinicalDetail(request.detallePatologia()) : null);
+        }
+        if (!patient.isPatologiaCronica()) {
+            patient.setDetallePatologia(null);
         }
     }
 
@@ -459,6 +477,11 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         return breed.trim();
     }
 
+    /** Normaliza los detalles opcionales de las banderas clínicas. */
+    private String normalizeClinicalDetail(String detail) {
+        return detail == null || detail.isBlank() ? null : detail.trim();
+    }
+
     private String weightUnit(EspecieMascota species) {
         return species == EspecieMascota.PERRO || species == EspecieMascota.GATO
                 ? "kg" : "g";
@@ -472,7 +495,8 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                 patient.isFechaNacimientoEstimada(), patient.getEdadAproxAnos(),
                 patient.getEdadAproxMeses(), patient.getSexo(), patient.getEsterilizado(),
                 patient.getPesoInicial(), patient.getUnidadPeso(), patient.isAlergias(),
-                patient.isManejoNervioso(), patient.isPatologiaCronica(),
+                patient.getDetalleAlergias(), patient.isManejoNervioso(),
+                patient.isPatologiaCronica(), patient.getDetallePatologia(),
                 patient.getNotaBanderas(), patient.getEstadoPaciente(),
                 toDto(patient.getPropietario()), patient.isFallecido(),
                 alertaRepository.findByClinicIdAndPatientIdAndActiveTrueOrderByLabelAsc(

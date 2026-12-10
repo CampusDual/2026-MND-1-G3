@@ -76,6 +76,12 @@
   <div class="notice-main">
     <span class="category">{{ aviso.categoria }}</span>
     <h3>{{ aviso.nombrePaciente }} · {{ aviso.titulo }}</h3>
+    @if (aviso.alergias || aviso.patologiaCronica) {
+      <div class="clinical-flags">
+        @if (aviso.alergias) { <span>Alergia: {{ aviso.detalleAlergias || 'sin especificar' }}</span> }
+        @if (aviso.patologiaCronica) { <span>Patología: {{ aviso.detallePatologia || 'sin especificar' }}</span> }
+      </div>
+    }
     <p>{{ aviso.fechaObjetivo | date:'dd/MM/yyyy' }} · {{ aviso.estado }} · {{ aviso.intentos }} intentos</p>
     <button class="detail-toggle" type="button" [attr.aria-expanded]="clinicalDetailsExpanded(aviso.id)"
       (click)="toggleClinicalDetails(aviso.id)">

@@ -22,8 +22,16 @@
         <article class="appointment">
           <div class="date"><strong>{{ appointment.startsAt | date:'dd' }}</strong><span>{{ monthLabel(appointment.startsAt) }}</span></div>
           <div class="appointment-copy">
-            <h2>{{ appointment.title }}</h2><p>{{ appointment.patientName }} · {{ appointment.startsAt | date:'dd/MM/yyyy HH:mm' }}
+            <h2>{{ appointment.title }}@if (appointment.patientName && appointment.patientName.trim()) { - {{ appointment.patientName }}}</h2>
+            <p>{{ appointment.startsAt | date:'dd/MM/yyyy HH:mm' }}
+              @if (ownerName(appointment); as owner) { · {{ owner }} }
               @if (appointment.endsAt) { – {{ appointment.endsAt | date:'HH:mm' }} }</p>
+            @if (appointment.alergias || appointment.patologiaCronica) {
+              <div class="clinical-alerts">
+                @if (appointment.alergias) { <span>Alergia: {{ appointment.detalleAlergias || 'sin especificar' }}</span> }
+                @if (appointment.patologiaCronica) { <span>Patología: {{ appointment.detallePatologia || 'sin especificar' }}</span> }
+              </div>
+            }
             @if (appointment.notes) { <small>{{ appointment.notes }}</small> }
           </div>
           <span class="status" [class]="appointment.status">{{ appointment.status === 'SCHEDULED' ? 'Programada' : appointment.status === 'COMPLETED' ? 'Completada' : 'Cancelada' }}</span>

@@ -35,9 +35,9 @@
             @for (alert of pet.alertasClinicas; track alert.id) {
               <span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>{{ alert.label | uppercase }}</span>
             }
-            @if (pet.alergias) { <span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>ALERGIAS</span> }
+            @if (pet.alergias) { <span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>Alergia: {{ pet.detalleAlergias || 'sin especificar' }}</span> }
             @if (pet.manejoNervioso) { <span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>MANEJO ESPECIAL</span> }
-            @if (pet.patologiaCronica) { <span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>PATOLOGÍA CRÓNICA</span> }
+            @if (pet.patologiaCronica) { <span class="danger-chip"><svg lucideAlertTriangle aria-hidden="true" [strokeWidth]="1.75"></svg>Patología: {{ pet.detallePatologia || 'sin especificar' }}</span> }
           </div>
           <div class="meta-chips">
             <span><svg lucidePawPrint aria-hidden="true" [strokeWidth]="1.75"></svg>{{ speciesLabel(pet.especie) }} · {{ pet.raza || 'Raza sin especificar' }}</span>
@@ -59,7 +59,7 @@
     </section>
 
     <nav class="detail-tabs" aria-label="Secciones de la ficha">
-      <button type="button" [class.active]="activeTab() === 'soap'" (click)="selectTab('soap')">Historial SOAP</button>
+      <button type="button" [class.active]="activeTab() === 'soap'" (click)="selectTab('soap')">Historial Clínico</button>
       <button type="button" [class.active]="activeTab() === 'vaccines'" (click)="selectTab('vaccines')">Vacunas</button>
       <button type="button" [class.active]="activeTab() === 'management'" (click)="selectTab('management')">Datos y Gestión</button>
     </nav>
@@ -67,7 +67,7 @@
     @if (activeTab() === 'soap') {
       <section class="tab-panel">
         <div class="section-toolbar">
-          <div><h2>Historial SOAP</h2><p>{{ consultations().length }} {{ consultations().length === 1 ? 'consulta registrada' : 'consultas registradas' }}</p></div>
+          <div><h2>Historial Clínico</h2><p>{{ consultations().length }} {{ consultations().length === 1 ? 'consulta registrada' : 'consultas registradas' }}</p></div>
           <button class="primary" type="button" [disabled]="pet.fallecido" (click)="openConsultationForm()">+ Nueva consulta</button>
         </div>
         @if (consultations().length > 0) {
@@ -319,6 +319,12 @@
               <option value="SI">Sí</option><option value="NO">No</option><option value="DESCONOCIDO">Sin dato</option>
             </select></label>
             <label>Peso ({{ pet.unidadPeso || 'kg' }})<input type="number" min="0.01" step="0.01" formControlName="weight"></label>
+            @if (pet.alergias) {
+              <label>Especificar alergia(s)<input formControlName="detalleAlergias" maxlength="255"></label>
+            }
+            @if (pet.patologiaCronica) {
+              <label>Especificar patología crónica<input formControlName="detallePatologia" maxlength="255"></label>
+            }
             <button class="primary" type="submit" [disabled]="savingPatientData()">{{ savingPatientData() ? 'Guardando…' : 'Guardar datos' }}</button>
           </form>
         </article>

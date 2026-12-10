@@ -60,6 +60,14 @@ export class ClinicaAgendaComponent {
       : this.appointments().filter(item => item.status === this.filter());
   }
 
+  /** Obtiene el nombre del tutor a partir del paciente cargado para la cita. */
+  ownerName(appointment: ClinicaCita): string | null {
+    const owner = this.patients().find(patient => patient.id === appointment.patientId)?.propietario;
+    if (!owner) return null;
+    const name = `${owner.nombre} ${owner.apellidos}`.trim();
+    return name || null;
+  }
+
   openCreate(): void {
     this.editingId.set(null);
     this.formError.set('');

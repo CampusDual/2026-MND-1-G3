@@ -37,6 +37,7 @@ export const routes: Routes = [
 		canActivate: [authGuard],
 		children: [
 			{ path: '', component: ClinicaInicioComponent, pathMatch: 'full' },
+			{ path: 'alta', redirectTo: 'pacientes/nueva', pathMatch: 'full' },
 			{ path: 'pacientes', component: ClinicaPacientesComponent },
 			{ path: 'pacientes/nueva', component: ClinicaPacienteAltaComponent, canDeactivate: [clinicaPacienteAltaGuard] },
 			{ path: 'pacientes/alta', redirectTo: 'pacientes/nueva', pathMatch: 'full' },

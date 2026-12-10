@@ -22,5 +22,7 @@ public record UpdatePatientRequestDto(
         @PastOrPresent LocalDate birthDate,
         Boolean allergies,
         Boolean nervousHandling,
-        Boolean chronicCondition
+        Boolean chronicCondition,
+        @Size(max = 255) String detalleAlergias,
+        @Size(max = 255) String detallePatologia
 ) {}

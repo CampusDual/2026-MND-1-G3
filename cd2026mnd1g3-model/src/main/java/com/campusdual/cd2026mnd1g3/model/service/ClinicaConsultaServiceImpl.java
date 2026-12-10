@@ -215,6 +215,8 @@ public class ClinicaConsultaServiceImpl implements ClinicaConsultaService {
                 consulta.getId(), consulta.getClinicaId(), paciente.getId(),
                 paciente.getNombre(), paciente.getEspecie().name(),
                 paciente.getRaza(), paciente.getMicrochip(),
+                paciente.isAlergias(), paciente.getDetalleAlergias(),
+                paciente.isPatologiaCronica(), paciente.getDetallePatologia(),
                 owner.getId(), owner.getNombre(), owner.getApellidos(),
                 consulta.getFechaConsulta(), consulta.getMotivo(),
                 consulta.getNotas(), consulta.getProximaVacuna(),

@@ -1128,13 +1128,17 @@ components:
         discardReason: {type: string, maxLength: 255, nullable: true}
     AvisoClinico:
       type: object
-      required: [id, clinicaId, pacienteId, propietarioId, categoria, titulo, fechaObjetivo, estado, intentos, activo, alertStatus]
+      required: [id, clinicaId, pacienteId, propietarioId, alergias, patologiaCronica, categoria, titulo, fechaObjetivo, estado, intentos, activo, alertStatus]
       properties:
         id: {type: integer, format: int64}
         clinicaId: {type: integer, format: int64}
         pacienteId: {type: integer, format: int64}
         propietarioId: {type: integer, format: int64}
         nombrePaciente: {type: string}
+        alergias: {type: boolean}
+        detalleAlergias: {type: string, maxLength: 255, nullable: true}
+        patologiaCronica: {type: boolean}
+        detallePatologia: {type: string, maxLength: 255, nullable: true}
         nombrePropietario: {type: string}
         telefonoPropietario: {type: string, nullable: true}
         emailPropietario: {type: string, format: email, nullable: true}
@@ -1208,7 +1212,7 @@ components:
         discardReason: {type: string, maxLength: 255, nullable: true}
     CitaClinica:
       type: object
-      required: [id, patientId, patientName, title, startsAt, status]
+      required: [id, patientId, patientName, title, startsAt, status, alergias, patologiaCronica]
       properties:
         id: {type: integer, format: int64}
         patientId: {type: integer, format: int64}
@@ -1218,6 +1222,10 @@ components:
         endsAt: {type: string, format: date-time, nullable: true}
         notes: {type: string, maxLength: 2000, nullable: true}
         status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+        alergias: {type: boolean}
+        detalleAlergias: {type: string, maxLength: 255, nullable: true}
+        patologiaCronica: {type: boolean}
+        detallePatologia: {type: string, maxLength: 255, nullable: true}
     CitaClinicaRequest:
       type: object
       required: [patientId, title, startsAt, status]
@@ -1360,8 +1368,10 @@ components:
         esterilizado: {$ref: '#/components/schemas/EstadoEsterilizacion'}
         pesoInicial: {type: number, exclusiveMinimum: 0, nullable: true}
         alergias: {type: boolean}
+        detalleAlergias: {type: string, maxLength: 255, nullable: true}
         manejoNervioso: {type: boolean}
         patologiaCronica: {type: boolean}
+        detallePatologia: {type: string, maxLength: 255, nullable: true}
         notaBanderas: {type: string, maxLength: 500, nullable: true}
     AltaPacienteResponse:
       type: object
@@ -1410,8 +1420,10 @@ components:
         pesoInicial: {type: number, exclusiveMinimum: 0, nullable: true}
         unidadPeso: {type: string, nullable: true}
         alergias: {type: boolean}
+        detalleAlergias: {type: string, maxLength: 255, nullable: true}
         manejoNervioso: {type: boolean}
         patologiaCronica: {type: boolean}
+        detallePatologia: {type: string, maxLength: 255, nullable: true}
         notaBanderas: {type: string, maxLength: 500, nullable: true}
         estadoPaciente: {type: string}
         propietario: {$ref: '#/components/schemas/PropietarioClinica'}
@@ -1548,6 +1560,8 @@ components:
         allergies: {type: boolean, nullable: true}
         nervousHandling: {type: boolean, nullable: true}
         chronicCondition: {type: boolean, nullable: true}
+        detalleAlergias: {type: string, maxLength: 255, nullable: true, description: 'Texto vacío borra el detalle; se ignora si allergies es false.'}
+        detallePatologia: {type: string, maxLength: 255, nullable: true, description: 'Texto vacío borra el detalle; se ignora si chronicCondition es false.'}
     MarkPatientDeceasedRequest:
       type: object
       required: [confirmed]
@@ -1555,7 +1569,7 @@ components:
         confirmed: {type: boolean, const: true}
     ConsultaClinica:
       type: object
-      required: [id, clinicaId, pacienteId, fechaConsulta]
+      required: [id, clinicaId, pacienteId, alergias, patologiaCronica, fechaConsulta]
       properties:
         id: {type: integer, format: int64}
         clinicaId: {type: integer, format: int64}
@@ -1564,6 +1578,10 @@ components:
         especie: {type: string}
         raza: {type: string, nullable: true}
         microchip: {type: string, nullable: true}
+        alergias: {type: boolean}
+        detalleAlergias: {type: string, maxLength: 255, nullable: true}
+        patologiaCronica: {type: boolean}
+        detallePatologia: {type: string, maxLength: 255, nullable: true}
         propietarioId: {type: integer, format: int64}
         nombrePropietario: {type: string}
         apellidosPropietario: {type: string}

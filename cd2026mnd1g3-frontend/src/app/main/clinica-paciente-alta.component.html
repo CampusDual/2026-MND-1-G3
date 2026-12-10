@@ -180,8 +180,22 @@
       <fieldset class="flags">
         <legend>Banderas clínicas rápidas</legend>
         <label><input formControlName="alergias" type="checkbox">Alergias</label>
+        @if (patientForm.controls.alergias.value) {
+          <label class="wide">Especificar alergia(s)
+            <input formControlName="detalleAlergias" maxlength="255"
+              placeholder="Ej. Alergia a penicilina, pollo, picadura de pulga...">
+            <small>Recomendado si se conoce.</small>
+          </label>
+        }
         <label><input formControlName="manejoNervioso" type="checkbox">Manejo nervioso</label>
         <label><input formControlName="patologiaCronica" type="checkbox">Patología crónica</label>
+        @if (patientForm.controls.patologiaCronica.value) {
+          <label class="wide">Especificar patología crónica
+            <input formControlName="detallePatologia" maxlength="255"
+              placeholder="Ej. Insuficiencia renal, diabetes, cardiopatía...">
+            <small>Recomendado si se conoce.</small>
+          </label>
+        }
         <label class="wide">Nota breve
           <textarea formControlName="notaBanderas" rows="3"></textarea>
         </label>

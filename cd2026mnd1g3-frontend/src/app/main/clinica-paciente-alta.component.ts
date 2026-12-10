@@ -79,13 +79,25 @@ export class ClinicaPacienteAltaComponent {
     esterilizado: this.fb.control<'SI' | 'NO' | 'DESCONOCIDO'>('DESCONOCIDO'),
     pesoInicial: this.fb.control<number | null>(null),
     alergias: false,
+    detalleAlergias: ['', Validators.maxLength(255)],
     manejoNervioso: false,
     patologiaCronica: false,
+    detallePatologia: ['', Validators.maxLength(255)],
     notaBanderas: ['', Validators.maxLength(500)]
   });
 
   constructor() {
     this.loadBreeds('PERRO');
+    this.patientForm.controls.alergias.valueChanges.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(hasAllergies => {
+      if (!hasAllergies) this.patientForm.controls.detalleAlergias.setValue('');
+    });
+    this.patientForm.controls.patologiaCronica.valueChanges.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(hasChronicPathology => {
+      if (!hasChronicPathology) this.patientForm.controls.detallePatologia.setValue('');
+    });
     this.searchForm.valueChanges.pipe(
       debounceTime(250),
       distinctUntilChanged(),
@@ -235,8 +247,12 @@ export class ClinicaPacienteAltaComponent {
       esterilizado: patient.esterilizado,
       pesoInicial: patient.pesoInicial ?? undefined,
       alergias: patient.alergias,
+      detalleAlergias: patient.alergias
+        ? patient.detalleAlergias.trim() || undefined : undefined,
       manejoNervioso: patient.manejoNervioso,
       patologiaCronica: patient.patologiaCronica,
+      detallePatologia: patient.patologiaCronica
+        ? patient.detallePatologia.trim() || undefined : undefined,
       notaBanderas: patient.notaBanderas || undefined
     };
 
@@ -326,8 +342,10 @@ export class ClinicaPacienteAltaComponent {
       esterilizado: 'DESCONOCIDO',
       pesoInicial: null,
       alergias: false,
+      detalleAlergias: '',
       manejoNervioso: false,
       patologiaCronica: false,
+      detallePatologia: '',
       notaBanderas: ''
     }, { emitEvent: false });
     this.loadBreeds('PERRO');

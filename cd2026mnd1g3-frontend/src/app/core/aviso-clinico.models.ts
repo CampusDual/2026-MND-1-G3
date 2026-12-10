@@ -19,6 +19,10 @@ export interface AvisoClinico {
   pacienteId: number;
   propietarioId: number;
   nombrePaciente: string;
+  alergias: boolean;
+  detalleAlergias?: string;
+  patologiaCronica: boolean;
+  detallePatologia?: string;
   nombrePropietario: string;
   telefonoPropietario?: string;
   emailPropietario?: string;
