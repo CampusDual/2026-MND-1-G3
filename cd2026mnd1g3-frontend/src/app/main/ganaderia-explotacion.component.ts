@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, combineLatest, debounceTime, distinctUntilChanged, map } from 'rxjs';
 import { GanaderiaHierarchyService } from '../core/ganaderia-hierarchy.service';
 import {
   GanaderiaAnimal,
@@ -32,6 +32,10 @@ const HEALTH_STATUSES: AnimalHealthStatus[] = [
   'SANO', 'EN_TRATAMIENTO', 'EN_RETIRADA_MEDICAMENTO', 'ENFERMO', 'CUARENTENA'
 ];
 
+function normalizeMedicationName(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+}
+
 /** Espacio aislado de explotacion y listado paginado del grupo seleccionado. */
 @Component({
   selector: 'app-ganaderia-explotacion',
@@ -52,9 +56,9 @@ export class GanaderiaExplotacionComponent {
   private readonly alertService = inject(AlertService);
   private readonly searchChanges = new Subject<string>();
 
-  readonly farmId = signal(Number(this.route.snapshot.paramMap.get('farmId')));
-  readonly farmName = signal('Explotación');
-  readonly farmHeads = signal(0);
+  readonly farmId = signal(0);
+  readonly farmName = signal('');
+  readonly farmHeads = signal<number | null>(null);
   readonly tab = signal<FarmTab>('animales');
   readonly groupType = signal<GanaderiaGroupType>('SUBTIPO');
   readonly groups = signal<GanaderiaGroup[]>([]);
@@ -83,9 +87,12 @@ export class GanaderiaExplotacionComponent {
   readonly bulkProtocolType = signal<'VACUNACION' | 'REVISION_PERIODICA'>('VACUNACION');
   readonly bulkProtocolTitle = signal('');
   readonly protocolTitle = signal('');
-  readonly protocolType = signal<ProtocolEventType>('TRATAMIENTO_MEDICO');
+  readonly protocolType = signal<ProtocolEventType>('PARTO');
   readonly protocolDate = signal(new Date().toISOString().slice(0, 10));
   readonly protocolMedicationId = signal<number | null>(null);
+  readonly protocolMedicationMode = signal<'none' | 'catalog' | 'manual'>('none');
+  readonly protocolMedicationName = signal('');
+  readonly protocolMedicationSuggested = signal(false);
   readonly protocolLotId = signal<number | null>(null);
   readonly protocolQuantity = signal<number | null>(null);
   readonly protocolWithdrawalDays = signal<number | null>(null);
@@ -108,6 +115,8 @@ export class GanaderiaExplotacionComponent {
     return available;
   });
   readonly healthStatuses = HEALTH_STATUSES;
+  private medicationCatalogLoaded = false;
+  private medicationSuggestionPending = true;
 
   readonly addForm = this.fb.group({
     crotal: ['', [Validators.required, Validators.maxLength(40)]],
@@ -125,6 +134,7 @@ export class GanaderiaExplotacionComponent {
   constructor() {
     this.hud.activeFarmId.set(this.farmId());
     this.hud.selectedIds.set([]);
+    this.applyProtocolMedicationSuggestion();
     this.alertService.alerts.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(alerts => this.alerts.set(alerts));
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
@@ -166,14 +176,40 @@ export class GanaderiaExplotacionComponent {
       });
       this.loadAnimals();
     });
-    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      const farmId = Number(params.get('farmId'));
-      if (!Number.isInteger(farmId) || farmId <= 0) {
+    const routeFarmParam$ = this.route.parent
+      ? combineLatest([this.route.paramMap, this.route.parent.paramMap]).pipe(
+        map(([params, parentParams]) =>
+          params.get('farmId')
+          ?? params.get('explotacionId')
+          ?? parentParams.get('farmId')
+          ?? parentParams.get('explotacionId'))
+      )
+      : this.route.paramMap.pipe(
+        map(params => params.get('farmId') ?? params.get('explotacionId'))
+      );
+    routeFarmParam$.pipe(
+      distinctUntilChanged(),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(rawFarmId => {
+      if (rawFarmId === null || rawFarmId.trim() === '') return;
+      if (!/^\d+$/.test(rawFarmId)) {
         this.error.set('La explotación indicada no es válida.');
+        this.loading.set(false);
         return;
       }
+      const farmId = Number(rawFarmId);
+      if (!Number.isSafeInteger(farmId) || farmId <= 0) {
+        this.error.set('La explotación indicada no es válida.');
+        this.loading.set(false);
+        return;
+      }
+
+      this.error.set('');
+      this.loading.set(true);
       if (farmId !== this.farmId()) {
         this.farmId.set(farmId);
+        this.farmName.set('');
+        this.farmHeads.set(null);
         this.hud.activeFarmId.set(farmId);
         this.hud.selectedIds.set([]);
         this.selectedGroup.set(null);
@@ -190,7 +226,6 @@ export class GanaderiaExplotacionComponent {
     this.livestock.farmById(this.farmId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: farm => {
         this.farmName.set(farm.name);
-        this.hud.activeFarmName.set(farm.name);
       },
       error: () => this.error.set('No se pudo cargar la explotación.')
     });
@@ -237,10 +272,108 @@ export class GanaderiaExplotacionComponent {
       && this.stockOfLot(lot.id) > 0);
   }
 
-  onMedicationChange(medicationId: number | null): void {
-    this.protocolMedicationId.set(medicationId);
+  setProtocolType(eventType: ProtocolEventType): void {
+    this.protocolType.set(eventType);
+    this.protocolMedicationSuggested.set(false);
+    this.medicationSuggestionPending = true;
+    this.applyProtocolMedicationSuggestion();
+  }
+
+  onMedicationChange(medicationId: number | null | 'manual'): void {
+    const previousMode = this.protocolMedicationMode();
+    this.medicationSuggestionPending = false;
+    this.protocolMedicationSuggested.set(false);
     this.protocolLotId.set(null);
     this.protocolQuantity.set(null);
+    if (medicationId === 'manual') {
+      this.protocolMedicationId.set(null);
+      this.protocolMedicationMode.set('manual');
+      if (previousMode !== 'manual' || !this.protocolMedicationName().trim()) {
+        this.protocolMedicationName.set(this.protocolMedicationSuggestionName() ?? '');
+      }
+      return;
+    }
+    this.protocolMedicationId.set(medicationId);
+    if (medicationId === null) {
+      this.protocolMedicationMode.set('none');
+      this.protocolMedicationName.set('');
+      return;
+    }
+    this.protocolMedicationMode.set('catalog');
+    const medication = this.medications().find(item => item.id === medicationId);
+    this.protocolMedicationName.set(medication?.nombreComercial ?? '');
+  }
+
+  onManualMedicationInput(name: string): void {
+    this.protocolMedicationName.set(name);
+    this.medicationSuggestionPending = false;
+    this.protocolMedicationSuggested.set(false);
+  }
+
+  private protocolMedicationSuggestionName(): string | null {
+    switch (this.protocolType()) {
+      case 'PARTO':
+        return 'Oxitocina';
+      case 'VACUNACION':
+        return 'Vacuna polivalente clostridial';
+      case 'TRATAMIENTO_MEDICO':
+        return 'Amoxicilina';
+      case 'REVISION_PERIODICA':
+        return null;
+    }
+  }
+
+  protocolTypeLabel(): string {
+    switch (this.protocolType()) {
+      case 'PARTO':
+        return 'Parto';
+      case 'VACUNACION':
+        return 'Vacunación';
+      case 'TRATAMIENTO_MEDICO':
+        return 'Tratamiento médico';
+      case 'REVISION_PERIODICA':
+        return 'Revisión periódica';
+    }
+  }
+
+  private applyProtocolMedicationSuggestion(): void {
+    const suggestedName = this.protocolMedicationSuggestionName();
+    this.protocolLotId.set(null);
+    this.protocolQuantity.set(null);
+    this.protocolMedicationId.set(null);
+    this.protocolMedicationSuggested.set(suggestedName !== null);
+    if (suggestedName === null) {
+      this.protocolMedicationMode.set('none');
+      this.protocolMedicationName.set('');
+      this.medicationSuggestionPending = false;
+      return;
+    }
+
+    const medications = this.medications();
+    let medication: Medicamento | undefined;
+    if (this.protocolType() === 'VACUNACION') {
+      medication = medications.find(item => {
+        const catalogName = normalizeMedicationName(`${item.nombreComercial} ${item.principioActivo}`);
+        return ['vacun', 'clostrid', 'polivalente'].some(term => catalogName.includes(term));
+      });
+    } else {
+      const terms = this.protocolType() === 'PARTO'
+        ? ['oxitocina', 'gluconato calcico']
+        : ['amoxicilina', 'oxitetraciclina'];
+      medication = terms.map(term => medications.find(item =>
+        normalizeMedicationName(`${item.nombreComercial} ${item.principioActivo}`).includes(term)))
+        .find((match): match is Medicamento => match !== undefined);
+    }
+
+    if (medication) {
+      this.protocolMedicationId.set(medication.id);
+      this.protocolMedicationMode.set('catalog');
+      this.protocolMedicationName.set(medication.nombreComercial);
+    } else {
+      this.protocolMedicationMode.set('manual');
+      this.protocolMedicationName.set(suggestedName);
+    }
+    this.medicationSuggestionPending = !this.medicationCatalogLoaded;
   }
 
   createProtocol(): void {
@@ -267,9 +400,13 @@ export class GanaderiaExplotacionComponent {
       this.error.set('La cantidad supera el stock disponible del lote.');
       return;
     }
+    const medication = medicationId === null
+      ? this.protocolMedicationMode() === 'manual' ? this.protocolMedicationName().trim() : ''
+      : this.medications().find(item => item.id === medicationId)?.nombreComercial ?? '';
     const protocol: ProtocolEvent = {
       eventType: this.protocolType(),
       title,
+      medication: medication || undefined,
       applicationDate: this.protocolDate(),
       withdrawalDays: withdrawalDays ?? 0,
       nextCycleDays: this.protocolNextCycleDays() ?? 0,
@@ -284,6 +421,9 @@ export class GanaderiaExplotacionComponent {
       next: () => {
         this.protocolTitle.set('');
         this.protocolMedicationId.set(null);
+        this.protocolMedicationMode.set('none');
+        this.protocolMedicationName.set('');
+        this.protocolMedicationSuggested.set(false);
         this.protocolLotId.set(null);
         this.protocolQuantity.set(null);
         this.protocolWithdrawalDays.set(null);
@@ -291,6 +431,8 @@ export class GanaderiaExplotacionComponent {
         this.protocolAnimalId.set(null);
         this.protocolAnimalSearch.set('');
         this.protocolAnimalMatch.set(null);
+        this.medicationSuggestionPending = true;
+        this.applyProtocolMedicationSuggestion();
         this.toast.set('Protocolo registrado correctamente.');
         this.refreshAfterMutation();
       },
@@ -479,7 +621,6 @@ export class GanaderiaExplotacionComponent {
     this.groupType.set(type);
     this.selectedGroup.set(null);
     this.animals.set([]);
-    this.hud.activeGroupLabel.set('');
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { type, group: null, page: 0, search: null },
@@ -493,7 +634,6 @@ export class GanaderiaExplotacionComponent {
 
   selectGroup(group: GanaderiaGroup): void {
     this.selectedGroup.set(group);
-    this.hud.activeGroupLabel.set(group.label);
     this.page.set(0);
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -590,7 +730,6 @@ export class GanaderiaExplotacionComponent {
           ? groups.find(group => group.groupId === preferredGroupId)
           : undefined;
         this.selectedGroup.set(selected ?? null);
-        this.hud.activeGroupLabel.set(selected?.label ?? '');
         if (selected) this.loadAnimals();
       },
       error: () => {
@@ -609,7 +748,11 @@ export class GanaderiaExplotacionComponent {
 
   private loadInventory(): void {
     this.livestock.medicamentos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: medications => this.medications.set(medications),
+      next: medications => {
+        this.medications.set(medications);
+        this.medicationCatalogLoaded = true;
+        if (this.medicationSuggestionPending) this.applyProtocolMedicationSuggestion();
+      },
       error: () => this.error.set('No se pudo cargar el catálogo de medicamentos.')
     });
     this.livestock.lotes().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

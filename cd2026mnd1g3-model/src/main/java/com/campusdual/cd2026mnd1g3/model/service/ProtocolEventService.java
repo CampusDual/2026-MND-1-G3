@@ -36,6 +36,8 @@ public class ProtocolEventService {
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", dto.getAnimalId()));
         ProtocolEventEntity event = new ProtocolEventEntity();
         event.setEventType(dto.getEventType()); event.setTitle(dto.getTitle().trim());
+        event.setMedication(dto.getMedication() == null || dto.getMedication().isBlank()
+                ? null : dto.getMedication().trim());
         event.setApplicationDate(dto.getApplicationDate()); event.setWithdrawalDays(dto.getWithdrawalDays());
         event.setWithdrawalEndDate(dto.getWithdrawalDays() > 0 ? dto.getApplicationDate().plusDays(dto.getWithdrawalDays()) : null);
         event.setNextReminderDays(dto.getNextReminderDays()); event.setStatus(dto.getStatus() == null ? EventStatus.APLICADO : dto.getStatus());
@@ -51,6 +53,7 @@ public class ProtocolEventService {
     private ProtocolEventEntity copyAsReminder(ProtocolEventEntity source) {
         ProtocolEventEntity reminder = new ProtocolEventEntity();
         reminder.setEventType(source.getEventType()); reminder.setTitle(source.getTitle() + " (recordatorio)");
+        reminder.setMedication(source.getMedication());
         reminder.setApplicationDate(source.getApplicationDate().plusDays(source.getNextReminderDays()));
         reminder.setWithdrawalDays(source.getWithdrawalDays()); reminder.setWithdrawalEndDate(null);
         reminder.setNextReminderDays(null); reminder.setStatus(EventStatus.PROGRAMADO);
@@ -61,7 +64,8 @@ public class ProtocolEventService {
     private void validate(ProtocolEventDto dto) {
         if (dto == null || dto.getEventType() == null || dto.getTitle() == null || dto.getTitle().isBlank()
                 || dto.getApplicationDate() == null || dto.getWithdrawalDays() == null || dto.getWithdrawalDays() < 0
-                || dto.getFarmId() == null) {
+                || dto.getFarmId() == null
+                || (dto.getMedication() != null && dto.getMedication().trim().length() > 120)) {
             throw new IllegalArgumentException("Los datos del protocolo son invalidos");
         }
         if (dto.getApplicationDate().isBefore(LocalDate.now().minusYears(1))) {
@@ -70,8 +74,10 @@ public class ProtocolEventService {
     }
 
     private ProtocolEventDto toDto(ProtocolEventEntity e) {
-        return new ProtocolEventDto(e.getId(), e.getEventType(), e.getTitle(),
+        ProtocolEventDto dto = new ProtocolEventDto(e.getId(), e.getEventType(), e.getTitle(),
                 e.getApplicationDate(), e.getWithdrawalDays(), e.getWithdrawalEndDate(), e.getNextReminderDays(),
                 e.getStatus(), e.getAnimal() == null ? null : e.getAnimal().getId(), e.getFarm().getId());
+        dto.setMedication(e.getMedication());
+        return dto;
     }
 }

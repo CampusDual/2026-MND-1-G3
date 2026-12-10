@@ -9,6 +9,7 @@ public class ProtocolEventDto {
     private Long id;
     private EventType eventType;
     private String title;
+    private String medication;
     private LocalDate applicationDate;
     private Integer withdrawalDays;
     private LocalDate withdrawalEndDate;
@@ -38,6 +39,8 @@ public class ProtocolEventDto {
     public void setEventType(EventType eventType) { this.eventType = eventType; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+    public String getMedication() { return medication; }
+    public void setMedication(String medication) { this.medication = medication; }
     public LocalDate getApplicationDate() { return applicationDate; }
     public void setApplicationDate(LocalDate applicationDate) { this.applicationDate = applicationDate; }
     public Integer getWithdrawalDays() { return withdrawalDays; }

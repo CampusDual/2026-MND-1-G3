@@ -4,5 +4,8 @@ public enum Species {
     VACUNO_LECHE,
     VACUNO_CARNE,
     PORCINO,
-    OVINO
+    OVINO,
+    VACUNO_CEBO,
+    CAPRINO,
+    MIXTO
 }

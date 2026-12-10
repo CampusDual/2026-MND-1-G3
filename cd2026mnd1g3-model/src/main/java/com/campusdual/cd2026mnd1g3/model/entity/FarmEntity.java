@@ -16,12 +16,16 @@ public class FarmEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "main_species", nullable = false, length = 30)
     private Species mainSpecies;
-    @Column(name = "manager_name", nullable = false, length = 120)
+    @Column(name = "manager_name", length = 120)
     private String managerName;
     @Column(name = "veterinarian_assigned_phone", length = 30)
     private String veterinarianAssignedPhone;
     @Column(name = "clinica_id", nullable = false)
     private Long clinicaId = 1L;
+    @Column(name = "municipio", length = 160)
+    private String municipality;
+    @Column(name = "notes", length = 1000)
+    private String notes;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -39,4 +43,8 @@ public class FarmEntity {
     }
     public Long getClinicaId() { return clinicaId; }
     public void setClinicaId(Long clinicaId) { this.clinicaId = clinicaId; }
+    public String getMunicipality() { return municipality; }
+    public void setMunicipality(String municipality) { this.municipality = municipality; }
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 }

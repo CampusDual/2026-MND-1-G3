@@ -13,6 +13,7 @@ public interface FarmRepository extends JpaRepository<FarmEntity, Long> {
     boolean existsByRegaCode(String regaCode);
     Optional<FarmEntity> findByRegaCode(String regaCode);
     List<FarmEntity> findByClinicaId(Long clinicaId);
+    boolean existsByClinicaIdAndRegaCodeIgnoreCase(Long clinicaId, String regaCode);
 
     @Query("""
             select f

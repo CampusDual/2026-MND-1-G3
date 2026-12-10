@@ -11,6 +11,7 @@ public record GanaderiaFarmSummaryDto(
         String name,
         String regaCode,
         Species mainSpecies,
+        String municipality,
         long totalHeads,
         List<GanaderiaSubtypeDto> subtypes,
         long activeAlerts,

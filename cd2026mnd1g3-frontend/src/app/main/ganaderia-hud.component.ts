@@ -1,20 +1,15 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { fromEvent } from 'rxjs';
 import { GanaderiaHudStateService } from '../core/ganaderia-hud-state.service';
 import { GanaderiaOfflineService } from '../core/ganaderia-offline.service';
 import { GanaderiaScannerService } from '../core/ganaderia-scanner.service';
 import { GanaderiaHierarchyService } from '../core/ganaderia-hierarchy.service';
 import { AlertService } from '../core/alert.service';
-import { AlertaSistema, Farm, LivestockService } from '../core/livestock.service';
-
-interface AlertFarmGroup {
-  farmId: number;
-  farmName: string;
-  alerts: AlertaSistema[];
-}
+import { LivestockService } from '../core/livestock.service';
 
 /** Shell HUD único para las vistas de explotaciones ganaderas. */
 @Component({
@@ -41,37 +36,12 @@ export class GanaderiaHudComponent {
   readonly toast = signal('');
   readonly lastScannedAnimalId = signal<number | null>(null);
   readonly lastScannedFarmId = signal<number | null>(null);
-  readonly alertsPanelOpen = signal(false);
-  readonly alertList = signal<AlertaSistema[]>([]);
-  readonly farmNames = signal<Record<number, string>>({});
-  readonly unreadAlerts = computed(() => this.alertList().filter(alert => !alert.leida).length);
-  readonly alertGroups = computed<AlertFarmGroup[]>(() => {
-    const groups = new Map<number, AlertFarmGroup>();
-    for (const alert of this.alertList()) {
-      if (alert.explotacionId == null) continue;
-      const farmId = alert.explotacionId;
-      const group = groups.get(farmId) ?? {
-        farmId,
-        farmName: this.farmNames()[farmId] ?? `Explotación ${farmId}`,
-        alerts: []
-      };
-      group.alerts.push(alert);
-      groups.set(farmId, group);
-    }
-    return [...groups.values()];
-  });
 
   constructor() {
     this.alertService.connect();
-    this.alertService.alerts.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(alerts => this.alertList.set(alerts));
     this.livestock.alerts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: alerts => this.alertService.setInitialAlerts(alerts),
       error: () => this.toast.set('No se pudieron cargar las alertas.')
-    });
-    this.livestock.farms().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: farms => this.farmNames.set(this.toFarmNames(farms)),
-      error: () => this.toast.set('No se pudieron cargar los nombres de las explotaciones.')
     });
     this.offline.synchronizedOperationIds.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(ids => {
       if (this.pendingSyncOperationId && ids.includes(this.pendingSyncOperationId)) {
@@ -84,15 +54,8 @@ export class GanaderiaHudComponent {
         this.toast.set('No se pudo sincronizar la incidencia; permanece en la cola.');
       }
     });
-    window.addEventListener('offline', () => this.online.set(false));
-    window.addEventListener('online', () => {
-      this.online.set(true);
-      this.offline.syncPending();
-    });
-  }
-
-  toggleMode(): void {
-    this.state.mode.update(mode => mode === 'clinica' ? 'campo' : 'clinica');
+    fromEvent(window, 'online').pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.offline.syncPending());
   }
 
   scanEnter(): void {
@@ -147,24 +110,5 @@ export class GanaderiaHudComponent {
     this.offline.syncPending();
   }
 
-  toggleAlertsPanel(): void {
-    this.alertsPanelOpen.update(open => !open);
-  }
-
-  runDailyReview(): void {
-    this.livestock.runDailyReview().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => this.toast.set('Revisión diaria ejecutada correctamente.'),
-      error: () => this.toast.set('No se pudo ejecutar la revisión diaria.')
-    });
-  }
-
   private pendingSyncOperationId: string | null = null;
-
-  private toFarmNames(farms: Farm[]): Record<number, string> {
-    const names: Record<number, string> = {};
-    for (const farm of farms) {
-      if (farm.id !== undefined) names[farm.id] = farm.name;
-    }
-    return names;
-  }
 }

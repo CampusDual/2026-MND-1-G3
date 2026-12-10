@@ -2,13 +2,17 @@
   <nav class="breadcrumbs">
     <a routerLink="/ganaderia/directorio">Directorio de Explotaciones</a>
     <span>/</span>
-    <strong>{{ farmName() }} ({{ farmHeads() }} cabezas)</strong>
+    @if (farmName() && farmHeads() !== null) {
+      <strong>{{ farmName() }} ({{ farmHeads() }} cabezas)</strong>
+    }
   </nav>
 
   <header class="farm-header">
     <div>
       <span class="eyebrow">ESPACIO AISLADO</span>
-      <h1>{{ farmName() }}</h1>
+      @if (farmName()) {
+        <h1>{{ farmName() }}</h1>
+      }
     </div>
     @if (tab() === 'animales') {
       <div class="mode-switch">
@@ -134,7 +138,7 @@
         <h2>Registrar protocolo</h2>
         <form (ngSubmit)="createProtocol()">
           <label>Tipo
-            <select [ngModel]="protocolType()" (ngModelChange)="protocolType.set($event)" name="eventType">
+            <select [ngModel]="protocolType()" (ngModelChange)="setProtocolType($event)" name="eventType">
               <option value="VACUNACION">Vacunación</option>
               <option value="TRATAMIENTO_MEDICO">Tratamiento médico</option>
               <option value="PARTO">Parto</option>
@@ -165,14 +169,27 @@
             <p class="lookup-result">Seleccionado: {{ animal.earTag }} · {{ animal.name || 'Sin nombre' }}</p>
           }
           <label>Medicamento (opcional)
-            <select [ngModel]="protocolMedicationId()" (ngModelChange)="onMedicationChange($event)" name="medicationId">
+            <select [ngModel]="protocolMedicationMode() === 'manual' ? 'manual' : protocolMedicationId()"
+              (ngModelChange)="onMedicationChange($event)" name="medicationId">
               <option [ngValue]="null">Sin uso de medicamento</option>
               @for (medication of medications(); track medication.id) {
                 <option [ngValue]="medication.id">{{ medication.nombreComercial }} · {{ medication.principioActivo }}</option>
               }
+              <option [ngValue]="'manual'">Otro / Escribir medicamento a mano...</option>
             </select>
           </label>
-          @if (protocolMedicationId() !== null) {
+          @if (protocolMedicationMode() === 'manual') {
+            <label>Nombre del medicamento (manual)
+              <input [ngModel]="protocolMedicationName()"
+                (ngModelChange)="onManualMedicationInput($event)" name="medicationName" maxlength="120">
+            </label>
+          }
+          @if (protocolMedicationSuggested()) {
+            <small class="suggestion-hint">
+              Sugerido automáticamente para protocolo de {{ protocolTypeLabel() }} (puedes editarlo o quitarlo).
+            </small>
+          }
+          @if (protocolMedicationMode() === 'catalog') {
             <div class="form-grid">
               <label>Lote con stock
                 <select [ngModel]="protocolLotId()" (ngModelChange)="protocolLotId.set($event)" name="lotId">
@@ -209,6 +226,9 @@
               <article>
                 <strong>{{ protocol.title }}</strong>
                 <span>{{ protocol.eventType }} · {{ protocol.applicationDate }} · {{ protocol.status || '—' }}</span>
+                @if (protocol.medication) {
+                  <small>Medicamento: {{ protocol.medication }}</small>
+                }
                 <small>{{ protocol.withdrawalDays }} días de retirada · Animal {{ protocol.animalId || 'toda la explotación' }}</small>
               </article>
             }

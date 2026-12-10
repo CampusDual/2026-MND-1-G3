@@ -1,4 +1,12 @@
 export type GanaderiaGroupType = 'SUBTIPO' | 'UBICACION' | 'ESTADO_SANITARIO';
+export type GanaderiaSpecies =
+  | 'VACUNO_LECHE'
+  | 'VACUNO_CEBO'
+  | 'OVINO'
+  | 'CAPRINO'
+  | 'PORCINO'
+  | 'MIXTO'
+  | 'VACUNO_CARNE';
 export type GanaderiaEstadoSanitario =
   | 'SANO'
   | 'EN_TRATAMIENTO'
@@ -19,7 +27,8 @@ export interface GanaderiaFarmSummary {
   clinicaId: number;
   name: string;
   regaCode: string;
-  mainSpecies: string;
+  mainSpecies: GanaderiaSpecies;
+  municipality?: string | null;
   totalHeads: number;
   subtypes: GanaderiaSubtype[];
   activeAlerts: number;
@@ -102,11 +111,21 @@ export interface GanaderiaBulkProtocoloRequest {
 export interface AltaGanaderiaAnimalRequest {
   crotal: string;
   nombre?: string;
-  especie?: 'VACUNO_LECHE' | 'VACUNO_CARNE' | 'PORCINO' | 'OVINO';
+  especie?: GanaderiaSpecies;
   subtipo?: string;
   ubicacion?: string;
   estadoSanitario: GanaderiaEstadoSanitario;
   cabezas: number;
+}
+
+export interface AltaExplotacionRequest {
+  name: string;
+  regaCode: string;
+  mainSpecies: GanaderiaSpecies;
+  municipality?: string;
+  managerName?: string;
+  veterinarianAssignedPhone?: string;
+  notes?: string;
 }
 
 export interface ClasificacionGanaderiaRequest {

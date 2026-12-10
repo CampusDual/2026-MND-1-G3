@@ -13,7 +13,9 @@ import {
   GanaderiaOperacionCampo,
   GanaderiaOperacionCampoSyncResult,
   GanaderiaGroup,
-  GanaderiaGroupType
+  GanaderiaGroupType,
+  AltaExplotacionRequest,
+  GanaderiaFarmSummary
 } from './ganaderia-hierarchy.models';
 
 @Injectable({ providedIn: 'root' })
@@ -29,6 +31,10 @@ export class GanaderiaHierarchyService {
     return this.http.get<GanaderiaFarmPage>(
       '/api/ganaderia/explotaciones/resumen',
       { params });
+  }
+
+  createFarm(request: AltaExplotacionRequest): Observable<GanaderiaFarmSummary> {
+    return this.http.post<GanaderiaFarmSummary>('/api/ganaderia/explotaciones', request);
   }
 
   findGroups(farmId: number, type: GanaderiaGroupType): Observable<GanaderiaGroup[]> {

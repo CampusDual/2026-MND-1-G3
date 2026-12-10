@@ -5,6 +5,7 @@ import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
 import com.campusdual.cd2026mnd1g3.model.exception.HistorialAdjuntoValidationException;
 import com.campusdual.cd2026mnd1g3.model.exception.ImportacionCsvValidationException;
 import com.campusdual.cd2026mnd1g3.model.exception.ImportacionCsvTooLargeException;
+import com.campusdual.cd2026mnd1g3.model.exception.ExplotacionValidationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -83,6 +84,12 @@ public class RestExceptionHandler {
             ImportacionCsvTooLargeException exception) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                 .body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ExplotacionValidationException.class)
+    public ResponseEntity<Map<String, String>> handleFarmValidation(
+            ExplotacionValidationException exception) {
+        return ResponseEntity.badRequest().body(Map.of("error", exception.getMessage()));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

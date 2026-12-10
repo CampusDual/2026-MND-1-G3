@@ -541,6 +541,32 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '500': {$ref: '#/components/responses/InternalServer'}
+  /api/ganaderia/explotaciones:
+    post:
+      summary: Crea una explotación ganadera para la clínica autenticada
+      description: Normaliza el código REGA y rechaza duplicados dentro de la clínica.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AltaExplotacionRequest'}
+      responses:
+        '201':
+          description: Explotación creada con sus agregados iniciales a cero
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GanaderiaFarmSummary'}
+        '400':
+          description: Validación fallida o código REGA duplicado en la clínica
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExplotacionError'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '500': {$ref: '#/components/responses/InternalServer'}
   /api/ganaderia/explotaciones/{farmId}/grupos:
     get:
       summary: Grupos resumidos de una explotacion
@@ -1067,6 +1093,38 @@ paths:
     get:
       responses:
         '200': {description: Ledger inmutable}
+  /api/protocolos:
+    get:
+      summary: Lista los protocolos cíclicos
+      responses:
+        '200':
+          description: Protocolos registrados
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ProtocolEvent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    post:
+      summary: Registra un protocolo cíclico con medicamento opcional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProtocolEventCreate'}
+      responses:
+        '201':
+          description: Protocolo registrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProtocolEvent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
 components:
   securitySchemes:
     basicAuth: {type: http, scheme: basic}
@@ -1127,6 +1185,11 @@ components:
       required: [error]
       properties:
         error: {type: string}
+    ExplotacionError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string, example: Ya existe una explotación registrada con ese código REGA}
     GanaderiaEstadoMasivoRequest:
       type: object
       required: [animalIds, estadoSanitario]
@@ -1155,6 +1218,30 @@ components:
         withdrawalEndDate: {type: string, format: date, nullable: true}
         medication: {type: string, maxLength: 120, nullable: true}
         nextCycleDays: {type: integer, minimum: 0, nullable: true}
+    ProtocolEventCreate:
+      type: object
+      required: [eventType, title, applicationDate, withdrawalDays, farmId]
+      properties:
+        eventType: {type: string, enum: [VACUNACION, REVISION, TRATAMIENTO, PARTO, REVISION_PERIODICA, TRATAMIENTO_MEDICO, SANEAMIENTO]}
+        title: {type: string, minLength: 1, maxLength: 150}
+        medication: {type: string, maxLength: 120, nullable: true}
+        applicationDate: {type: string, format: date}
+        withdrawalDays: {type: integer, minimum: 0}
+        withdrawalEndDate: {type: string, format: date, nullable: true}
+        nextReminderDays: {type: integer, nullable: true}
+        nextCycleDays: {type: integer, minimum: 0, nullable: true}
+        status: {type: string, nullable: true}
+        animalId: {type: integer, format: int64, nullable: true}
+        farmId: {type: integer, format: int64, minimum: 1}
+        loteStockId: {type: integer, format: int64, nullable: true}
+        cantidadUsada: {type: number, format: double, minimum: 0, nullable: true}
+    ProtocolEvent:
+      allOf:
+        - {$ref: '#/components/schemas/ProtocolEventCreate'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: integer, format: int64}
     AltaConsultaClinicaRequest:
       type: object
       required: [pacienteId, fechaConsulta]
@@ -1254,13 +1341,27 @@ components:
         clinicaId: {type: integer, format: int64}
         name: {type: string, maxLength: 120}
         regaCode: {type: string, maxLength: 30}
-        mainSpecies: {type: string}
+        mainSpecies: {type: string, enum: [VACUNO_LECHE, VACUNO_CEBO, VACUNO_CARNE, OVINO, CAPRINO, PORCINO, MIXTO]}
+        municipality: {type: string, maxLength: 160, nullable: true}
         totalHeads: {type: integer, format: int64, minimum: 0}
         subtypes:
           type: array
           items: {$ref: '#/components/schemas/GanaderiaSubtype'}
         activeAlerts: {type: integer, format: int64, minimum: 0}
         pendingActions: {type: integer, format: int64, minimum: 0}
+    AltaExplotacionRequest:
+      type: object
+      required: [name, regaCode, mainSpecies]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        regaCode: {type: string, minLength: 1, maxLength: 30, pattern: '^[A-Za-z0-9 ]+$', description: Se normaliza a mayúsculas y se eliminan espacios}
+        mainSpecies:
+          type: string
+          enum: [VACUNO_LECHE, VACUNO_CEBO, OVINO, CAPRINO, PORCINO, MIXTO, VACUNO_CARNE]
+        municipality: {type: string, maxLength: 160, nullable: true}
+        managerName: {type: string, maxLength: 120, nullable: true}
+        veterinarianAssignedPhone: {type: string, maxLength: 30, nullable: true}
+        notes: {type: string, maxLength: 1000, nullable: true}
     GanaderiaGroup:
       type: object
       required: [groupId, label, heads, percentage]

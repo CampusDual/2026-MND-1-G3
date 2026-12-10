@@ -10,6 +10,7 @@ import com.campusdual.cd2026mnd1g3.api.dto.ClasificacionGanaderiaRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.OpcionesClasificacionDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaEstadoMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
+import com.campusdual.cd2026mnd1g3.api.dto.AltaExplotacionRequestDto;
 import com.campusdual.cd2026mnd1g3.api.enums.GanaderiaGroupType;
 import com.campusdual.cd2026mnd1g3.api.service.GanaderiaHierarchyService;
 import com.campusdual.cd2026mnd1g3.ws.service.TenantContext;
@@ -42,6 +43,15 @@ public class GanaderiaHierarchyController {
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(service.findFarms(
                 tenantContext.getClinicaId(), search, pageable));
+    }
+
+    /** Registra una explotación dentro de la clínica autenticada. */
+    @PostMapping("/explotaciones")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN','ROLE_FARM_MANAGER')")
+    public ResponseEntity<GanaderiaFarmSummaryDto> createFarm(
+            @RequestBody AltaExplotacionRequestDto request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                service.createFarm(tenantContext.getClinicaId(), request));
     }
 
     @GetMapping("/explotaciones/{farmId}/grupos")

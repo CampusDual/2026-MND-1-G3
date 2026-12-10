@@ -1,56 +1,13 @@
-<main class="hud-shell" [class.field-mode]="state.mode() === 'campo'">
+<main class="hud-shell">
   <header class="hud-top">
     <nav class="hud-breadcrumbs" aria-label="Migas de pan">
       <a routerLink="/ganaderia">Menú de Explotaciones</a>
-      @if (state.activeFarmName()) {
-        <span>/</span>
-        <span>{{ state.activeFarmName() }}</span>
-      }
-      @if (state.activeGroupLabel()) {
-        <span>/</span>
-        <strong>{{ state.activeGroupLabel() }}</strong>
-      }
     </nav>
 
     <div class="hud-tools">
-      <span class="network" [class.offline]="!(connectionState | async)">
-        {{ (connectionState | async) ? 'Alertas conectadas' : 'Alertas desconectadas' }}
-      </span>
-      <button type="button" class="network" [class.offline]="!online()">
-        {{ online() ? 'En línea' : 'Sin conexión · ' + offline.pending().length + ' pendientes' }}
-      </button>
-      <button type="button" class="bell-button" [attr.aria-expanded]="alertsPanelOpen()" (click)="toggleAlertsPanel()">
-        🔔 @if (unreadAlerts() > 0) { <strong>{{ unreadAlerts() }}</strong> }
-      </button>
-      <button type="button" [class.active]="state.mode() === 'campo'" (click)="toggleMode()">
-        Alto contraste (Sol)
-      </button>
       <button type="button" [class.active]="scanner.active()" (click)="scanner.toggle()">Escaneo rápido</button>
       <a class="exit" routerLink="/portal">← Cambiar de módulo</a>
     </div>
-
-    @if (alertsPanelOpen()) {
-      <section class="alerts-drawer" aria-label="Alertas por explotación">
-        <header><h2>Alertas por explotación</h2><button type="button" (click)="alertsPanelOpen.set(false)">Cerrar</button></header>
-        @if (alertGroups().length === 0) {
-          <p>No hay alertas asociadas a explotaciones.</p>
-        } @else {
-          @for (group of alertGroups(); track group.farmId) {
-            <section class="alert-farm-group">
-              <h3>{{ group.farmName }}</h3>
-              @for (alert of group.alerts; track alert.id) {
-                <a [routerLink]="['/ganaderia/explotaciones', group.farmId]"
-                  [queryParams]="{ tab: 'alertas' }" (click)="alertsPanelOpen.set(false)">
-                  <strong>{{ alert.titulo }}</strong>
-                  <span>{{ alert.leida ? 'Leída' : 'Sin leer' }} · {{ alert.fechaProgramada | date:'dd/MM/yyyy HH:mm' }}</span>
-                </a>
-              }
-            </section>
-          }
-        }
-        <footer><button type="button" (click)="runDailyReview()">Forzar revisión diaria</button></footer>
-      </section>
-    }
 
     @if (scanner.active()) {
       <div class="scanner-bar">

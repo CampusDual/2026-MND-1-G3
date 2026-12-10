@@ -4,6 +4,7 @@
       <span class="eyebrow">VETCONTROL · GRANJAS</span>
       <h1>Directorio de Explotaciones</h1>
     </div>
+    <button class="primary-action" type="button" (click)="openCreateDrawer()">+ Nueva explotación</button>
   </header>
 
   <label class="search">Buscar por nombre o REGA
@@ -31,7 +32,7 @@
           <header>
             <div>
               <h2>{{ farm.name }}</h2>
-              <span>{{ farm.regaCode }} · {{ farm.mainSpecies }}</span>
+              <span>{{ farm.regaCode }} · {{ farm.mainSpecies }}@if (farm.municipality) { · {{ farm.municipality }} }</span>
             </div>
             <strong>{{ farm.totalHeads }} cabezas</strong>
           </header>
@@ -55,3 +56,65 @@
     </footer>
   }
 </main>
+
+@if (createDrawerOpen()) {
+  <div class="drawer-backdrop" (click)="closeCreateDrawer()">
+    <aside class="create-drawer" role="dialog" aria-modal="true" aria-labelledby="create-farm-title"
+      (click)="$event.stopPropagation()">
+      <header>
+        <div>
+          <span class="eyebrow">NUEVA ALTA</span>
+          <h2 id="create-farm-title">Nueva explotación</h2>
+        </div>
+        <button class="close-button" type="button" aria-label="Cerrar" (click)="closeCreateDrawer()">×</button>
+      </header>
+      <form [formGroup]="createForm" (ngSubmit)="createFarm()">
+        <label>Nombre de la explotación
+          <input formControlName="name" maxlength="120" placeholder="Ej. Granja San Isidro" autocomplete="organization">
+        </label>
+        @if (createForm.controls.name.touched && createForm.controls.name.invalid) {
+          <small class="field-error">El nombre es obligatorio (máximo 120 caracteres).</small>
+        }
+        <label>Código REGA
+          <input formControlName="regaCode" maxlength="30" placeholder="Ej. ES2700100045"
+            autocomplete="off" (input)="formatRega($event)">
+        </label>
+        @if (createForm.controls.regaCode.touched && createForm.controls.regaCode.invalid) {
+          <small class="field-error">El código REGA es obligatorio (máximo 30 caracteres).</small>
+        }
+        <label>Orientación productiva
+          <select formControlName="mainSpecies">
+            @for (species of speciesOptions; track species.value) {
+              <option [value]="species.value">{{ species.label }}</option>
+            }
+          </select>
+        </label>
+        <label>Municipio / Ubicación
+          <input formControlName="municipality" maxlength="160" placeholder="Municipio o ubicación">
+        </label>
+        <label>Titular / Ganadero responsable
+          <input formControlName="managerName" maxlength="120" placeholder="Nombre del titular">
+        </label>
+        <label>Teléfono de contacto
+          <input formControlName="veterinarianAssignedPhone" maxlength="30" type="tel" placeholder="Teléfono de contacto">
+        </label>
+        <label>Notas
+          <textarea formControlName="notes" maxlength="1000" rows="3" placeholder="Notas opcionales"></textarea>
+        </label>
+        @if (createError()) {
+          <p class="form-error" role="alert">{{ createError() }}</p>
+        }
+        <footer class="drawer-actions">
+          <button type="button" class="secondary-action" [disabled]="saving()" (click)="closeCreateDrawer()">Cancelar</button>
+          <button class="primary-action" type="submit" [disabled]="saving()">
+            {{ saving() ? 'Guardando…' : 'Guardar explotación' }}
+          </button>
+        </footer>
+      </form>
+    </aside>
+  </div>
+}
+
+@if (toast()) {
+  <div class="directory-toast" role="status">{{ toast() }}</div>
+}

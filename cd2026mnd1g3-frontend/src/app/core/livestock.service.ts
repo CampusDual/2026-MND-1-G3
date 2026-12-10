@@ -23,6 +23,7 @@ export interface ProtocolEvent {
   id?: number;
   eventType: ProtocolEventType;
   title: string;
+  medication?: string;
   applicationDate: string;
   withdrawalDays: number;
   withdrawalEndDate?: string;
@@ -87,7 +88,6 @@ export class LivestockService {
   markAlertRead(id: number): Observable<AlertaSistema> { return this.http.post<AlertaSistema>(`/api/alertas/${id}/leida`, {}); }
   confirmAlert(id: number): Observable<AlertaSistema> { return this.http.post<AlertaSistema>(`/api/alertas/${id}/confirmar-granja`, {}); }
   createProtocol(protocol: ProtocolEvent): Observable<ProtocolEvent> { return this.http.post<ProtocolEvent>('/api/protocolos', protocol); }
-  runDailyReview(): Observable<void> { return this.http.post<void>('/api/protocolos-ciclicos/ejecutar-revision-diaria', {}); }
   updateAnimalStatus(id: number, status: AnimalHealthStatus, notes: string): Observable<void> {
     const params = { estado: status, notas: notes };
     return this.http.post<void>(`/api/ganaderia/animales/${id}/estado`, {}, { params });

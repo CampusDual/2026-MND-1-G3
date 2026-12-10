@@ -10,12 +10,14 @@ import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmSummaryDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaGroupDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaEstadoMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
+import com.campusdual.cd2026mnd1g3.api.dto.AltaExplotacionRequestDto;
 import com.campusdual.cd2026mnd1g3.api.enums.GanaderiaGroupType;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 
 public interface GanaderiaHierarchyService {
+    GanaderiaFarmSummaryDto createFarm(Long clinicaId, AltaExplotacionRequestDto request);
     GanaderiaFarmPageDto findFarms(Long clinicaId, String search, Pageable pageable);
     List<GanaderiaGroupDto> findGroups(Long clinicaId, Long farmId, GanaderiaGroupType type);
     GanaderiaAnimalPageDto findAnimals(Long clinicaId, Long farmId,

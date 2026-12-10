@@ -11,12 +11,14 @@ import com.campusdual.cd2026mnd1g3.api.dto.ClasificacionGanaderiaRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.OpcionesClasificacionDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaEstadoMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
+import com.campusdual.cd2026mnd1g3.api.dto.AltaExplotacionRequestDto;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoSanitario;
 import com.campusdual.cd2026mnd1g3.api.enums.GanaderiaGroupType;
 import com.campusdual.cd2026mnd1g3.api.service.GanaderiaHierarchyService;
 import com.campusdual.cd2026mnd1g3.model.entity.AnimalEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.FarmEntity;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
+import com.campusdual.cd2026mnd1g3.model.exception.ExplotacionValidationException;
 import com.campusdual.cd2026mnd1g3.model.repository.AlertaSistemaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.FarmRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.GanaderiaHierarchyRepository;
@@ -37,6 +39,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
 import com.campusdual.cd2026mnd1g3.model.entity.ProtocolEventEntity;
 import com.campusdual.cd2026mnd1g3.api.enums.EventStatus;
@@ -60,6 +63,52 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         this.alertRepository = alertRepository;
         this.protocolRepository = protocolRepository;
         this.animalRepository = animalRepository;
+    }
+
+    @Override
+    @Transactional
+    public GanaderiaFarmSummaryDto createFarm(Long clinicaId, AltaExplotacionRequestDto request) {
+        if (request == null) {
+            throw new ExplotacionValidationException("Los datos de la explotación son obligatorios.");
+        }
+        String name = request.name() == null ? "" : request.name().trim();
+        String normalizedRega = request.regaCode() == null
+                ? "" : request.regaCode().replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        if (name.isBlank()) {
+            throw new ExplotacionValidationException("El nombre de la explotación es obligatorio.");
+        }
+        if (name.length() > 120) {
+            throw new ExplotacionValidationException("El nombre no puede superar 120 caracteres.");
+        }
+        if (normalizedRega.isBlank()) {
+            throw new ExplotacionValidationException("El código REGA es obligatorio.");
+        }
+        if (normalizedRega.length() > 30) {
+            throw new ExplotacionValidationException("El código REGA no puede superar 30 caracteres.");
+        }
+        if (request.mainSpecies() == null) {
+            throw new ExplotacionValidationException("La orientación productiva es obligatoria.");
+        }
+        validateOptionalLength(request.municipality(), 160, "El municipio");
+        validateOptionalLength(request.managerName(), 120, "El titular");
+        validateOptionalLength(request.veterinarianAssignedPhone(), 30, "El teléfono");
+        validateOptionalLength(request.notes(), 1000, "Las notas");
+        if (farmRepository.existsByClinicaIdAndRegaCodeIgnoreCase(clinicaId, normalizedRega)) {
+            throw new ExplotacionValidationException(
+                    "Ya existe una explotación registrada con ese código REGA");
+        }
+
+        FarmEntity farm = new FarmEntity();
+        farm.setName(name);
+        farm.setRegaCode(normalizedRega);
+        farm.setMainSpecies(request.mainSpecies());
+        farm.setMunicipality(trimToNull(request.municipality()));
+        farm.setManagerName(trimToNull(request.managerName()));
+        farm.setVeterinarianAssignedPhone(trimToNull(request.veterinarianAssignedPhone()));
+        farm.setNotes(trimToNull(request.notes()));
+        farm.setClinicaId(clinicaId);
+        FarmEntity savedFarm = farmRepository.save(farm);
+        return toFarmSummary(clinicaId, savedFarm, Map.of());
     }
 
     @Override
@@ -253,9 +302,20 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
                 .toList();
         return new GanaderiaFarmSummaryDto(
                 farm.getId(), farm.getId(), clinicaId, farm.getName(),
-                farm.getRegaCode(), farm.getMainSpecies(), total, subtypes,
+                farm.getRegaCode(), farm.getMainSpecies(), farm.getMunicipality(), total, subtypes,
                 countAlerts(clinicaId, farm.getId()),
                 countPending(clinicaId, farm.getId()));
+    }
+
+    private String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private void validateOptionalLength(String value, int maxLength, String fieldName) {
+        if (value != null && value.trim().length() > maxLength) {
+            throw new ExplotacionValidationException(
+                    fieldName + " no puede superar " + maxLength + " caracteres.");
+        }
     }
 
     @Override

@@ -56,6 +56,7 @@ public class ProtocoloCiclicoService {
         ProtocolEventEntity event = new ProtocolEventEntity();
         event.setEventType(dto.getEventType());
         event.setTitle(dto.getTitle().trim());
+        event.setMedication(trimMedication(dto.getMedication()));
         event.setApplicationDate(dto.getApplicationDate());
         event.setWithdrawalDays(dto.getWithdrawalDays());
         event.setWithdrawalEndDate(dto.getWithdrawalDays() > 0
@@ -131,6 +132,7 @@ public class ProtocoloCiclicoService {
         ProtocolEventEntity next = new ProtocolEventEntity();
         next.setEventType(source.getEventType());
         next.setTitle(source.getTitle() + " (siguiente ciclo)");
+        next.setMedication(source.getMedication());
         next.setApplicationDate(source.getApplicationDate().plusDays(source.getNextCycleDays()));
         next.setWithdrawalDays(source.getWithdrawalDays());
         next.setNextCycleDays(source.getNextCycleDays());
@@ -152,9 +154,14 @@ public class ProtocoloCiclicoService {
         if (dto == null || dto.getEventType() == null || dto.getTitle() == null || dto.getTitle().isBlank()
                 || dto.getApplicationDate() == null || dto.getWithdrawalDays() == null
                 || dto.getWithdrawalDays() < 0 || dto.getFarmId() == null
-                || (dto.getNextCycleDays() != null && dto.getNextCycleDays() < 0)) {
+                || (dto.getNextCycleDays() != null && dto.getNextCycleDays() < 0)
+                || (dto.getMedication() != null && dto.getMedication().trim().length() > 120)) {
             throw new IllegalArgumentException("Los datos del protocolo son invalidos");
         }
+    }
+
+    private String trimMedication(String medication) {
+        return medication == null || medication.isBlank() ? null : medication.trim();
     }
 
     private ProtocolEventDto toDto(ProtocolEventEntity event) {
@@ -162,6 +169,7 @@ public class ProtocoloCiclicoService {
                 event.getApplicationDate(), event.getWithdrawalDays(),
                 event.getWithdrawalEndDate(), event.getNextReminderDays(), event.getStatus(),
                 event.getAnimal() == null ? null : event.getAnimal().getId(), event.getFarm().getId());
+        dto.setMedication(event.getMedication());
         dto.setNextCycleDays(event.getNextCycleDays());
         return dto;
     }
