@@ -6,11 +6,14 @@ export interface ClinicaCita {
   startsAt: string;
   endsAt?: string;
   notes?: string;
-  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  status: 'SCHEDULED' | 'EN_SALA' | 'EN_CONSULTA' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
   alergias: boolean;
   detalleAlergias?: string;
   patologiaCronica: boolean;
   detallePatologia?: string;
+  manejoNervioso: boolean;
+  ownerName: string;
+  avisoId?: number;
 }
 
 export interface ClinicaCitaRequest {
@@ -19,5 +22,6 @@ export interface ClinicaCitaRequest {
   startsAt: string;
   endsAt?: string;
   notes?: string;
-  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  status: ClinicaCita['status'];
+  avisoId?: number;
 }

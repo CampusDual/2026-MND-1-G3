@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed,
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
-  LucideCalendarDays, LucideChevronDown, LucidePackage,
+  LucideBell, LucideCalendarDays, LucideChevronDown, LucidePackage,
   LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
   LucidePlus, LucideStethoscope
 } from '@lucide/angular';
@@ -10,7 +10,8 @@ import { AuthService } from '../core/auth.service';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { httpErrorMessage } from '../core/http-error-message';
 import { ToastOutletComponent } from '../shared/toast-outlet/toast-outlet.component';
-import { EMPTY, catchError, startWith, switchMap } from 'rxjs';
+import { EMPTY, catchError, merge, startWith, switchMap } from 'rxjs';
+import { ClinicaAgendaService } from '../core/clinica-agenda.service';
 
 /** Rol que se muestra si el usuario tiene varios, de más a menos relevante en clínica. */
 const ROLE_ORDER: string[] = ['ROLE_CLINIC_ADMIN', 'ROLE_VETERINARIAN', 'ROLE_FARM_MANAGER'];
@@ -28,7 +29,7 @@ const ROLE_LABELS: Record<string, string> = {
   imports: [
     RouterLink, RouterLinkActive, RouterOutlet,
     ToastOutletComponent,
-    LucideCalendarDays, LucideChevronDown, LucidePackage,
+    LucideBell, LucideCalendarDays, LucideChevronDown, LucidePackage,
     LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
     LucidePlus, LucideStethoscope
   ],
@@ -39,6 +40,7 @@ export class ClinicaShellComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly avisos = inject(AvisoClinicoService);
+  private readonly agenda = inject(ClinicaAgendaService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly sidebarCollapsed = signal(false);
@@ -59,7 +61,7 @@ export class ClinicaShellComponent {
   }).format(new Date()).replace(/^./u, letter => letter.toLocaleUpperCase('es-ES'));
 
   constructor() {
-    this.avisos.changes.pipe(
+    merge(this.avisos.changes, this.agenda.changes).pipe(
       startWith(undefined),
       switchMap(() => this.avisos.countPendingToday().pipe(catchError(error => {
         this.dailyCountError.set(httpErrorMessage(error, 'No se pudo cargar el contador de avisos.'));

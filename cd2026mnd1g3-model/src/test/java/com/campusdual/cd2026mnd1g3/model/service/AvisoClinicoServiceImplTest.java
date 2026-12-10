@@ -9,6 +9,7 @@ import com.campusdual.cd2026mnd1g3.model.entity.AvisoClinicoEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PropietarioClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.repository.AvisoClinicoRepository;
+import com.campusdual.cd2026mnd1g3.model.repository.CitaClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
 import org.junit.jupiter.api.Test;
 
@@ -24,8 +25,9 @@ import static org.mockito.Mockito.*;
 class AvisoClinicoServiceImplTest {
     private final AvisoClinicoRepository avisoRepository = mock(AvisoClinicoRepository.class);
     private final PacienteClinicaRepository pacienteRepository = mock(PacienteClinicaRepository.class);
+    private final CitaClinicaRepository citaRepository = mock(CitaClinicaRepository.class);
     private final AvisoClinicoServiceImpl service =
-            new AvisoClinicoServiceImpl(avisoRepository, pacienteRepository);
+            new AvisoClinicoServiceImpl(avisoRepository, pacienteRepository, citaRepository);
 
     @Test
     void fallecimientoRequiereDobleConfirmacion() {

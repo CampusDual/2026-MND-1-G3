@@ -14,6 +14,9 @@ public class CitaClinicaEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false)
     private PacienteClinicaEntity patient;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "aviso_id")
+    private AvisoClinicoEntity aviso;
     @Column(nullable = false, length = 150)
     private String title;
     @Column(name = "starts_at", nullable = false)
@@ -35,6 +38,8 @@ public class CitaClinicaEntity {
     public void setClinicId(Long clinicId) { this.clinicId = clinicId; }
     public PacienteClinicaEntity getPatient() { return patient; }
     public void setPatient(PacienteClinicaEntity patient) { this.patient = patient; }
+    public AvisoClinicoEntity getAviso() { return aviso; }
+    public void setAviso(AvisoClinicoEntity aviso) { this.aviso = aviso; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
     public LocalDateTime getStartsAt() { return startsAt; }

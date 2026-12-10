@@ -3,6 +3,7 @@ package com.campusdual.cd2026mnd1g3.model.repository;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico;
 import com.campusdual.cd2026mnd1g3.api.enums.MotivoDescarteAviso;
 import com.campusdual.cd2026mnd1g3.model.entity.AvisoClinicoEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,6 +19,10 @@ public interface AvisoClinicoRepository extends JpaRepository<AvisoClinicoEntity
     Optional<AvisoClinicoEntity> findByIdAndClinicaId(Long id, Long clinicaId);
     Optional<AvisoClinicoEntity> findByVaccineIdAndDeletedFalse(Long vaccineId);
     List<AvisoClinicoEntity> findByClinicaIdAndActivoTrueOrderByFechaObjetivoAscIdAsc(Long clinicaId);
+
+    List<AvisoClinicoEntity> findByClinicaIdAndPaciente_IdAndTituloIgnoreCaseAndActivoTrueAndDeletedFalseAndAlertStatusAndEstadoInOrderByFechaObjetivoAscIdAsc(
+            Long clinicaId, Long pacienteId, String titulo, String alertStatus,
+            List<EstadoAvisoClinico> estados, Pageable pageable);
 
     @Query("""
             SELECT COUNT(notice) FROM AvisoClinicoEntity notice

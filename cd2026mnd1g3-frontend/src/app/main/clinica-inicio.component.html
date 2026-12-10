@@ -1,95 +1,70 @@
-<main class="clinic-home">
-  <header class="page-header">
+<main class="day-page">
+  <header class="day-header">
     <div>
       <span class="eyebrow">VETCONTROL · CLÍNICA</span>
-      <h1>Mascotas y medicamentos</h1>
-      <p>Pacientes registrados con sus tutores y el inventario actual de la clínica.</p>
+      <h1>Mi día</h1>
+      <p>{{ summary() }}</p>
     </div>
-    <a class="primary-link" routerLink="/clinica/pacientes/nueva">+ Alta de paciente</a>
+    <button class="primary" type="button" (click)="openCreate()">+ Nueva cita</button>
   </header>
 
-  <div class="content-grid">
-    <section class="data-section" aria-labelledby="patients-heading">
-      <header class="section-header">
-        <div>
-          <h2 id="patients-heading">Mascotas y tutores</h2>
-          <p>{{ patients().length }} pacientes registrados</p>
-        </div>
-        <a routerLink="/clinica/pacientes">Ver directorio</a>
-      </header>
-
-      @if (patientsLoading()) {
-        <p class="state-message" role="status">Cargando mascotas…</p>
-      } @else if (patientsError()) {
-        <div class="state-message error" role="alert">
-          <p>{{ patientsError() }}</p>
-          <button type="button" (click)="retryPatients()">Reintentar</button>
-        </div>
-      } @else if (patients().length === 0) {
-        <p class="state-message">No hay mascotas registradas.</p>
-      } @else {
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Mascota</th><th>Tutor</th><th>Contacto</th></tr>
-            </thead>
-            <tbody>
-              @for (patient of patients(); track patient.id) {
-                <tr>
-                  <td>
-                    <a class="patient-link" [routerLink]="['/clinica/pacientes', patient.id]">
-                      {{ patient.nombre }}
-                    </a>
-                    <small>{{ speciesLabel(patient.especie) }} · {{ patient.raza || 'Sin raza' }}</small>
-                  </td>
-                  <td>{{ patient.propietario.nombre }} {{ patient.propietario.apellidos }}</td>
-                  <td>{{ patient.propietario.telefono || 'Sin teléfono' }}</td>
-                </tr>
+  @if (loading()) {
+    <section class="loading-state" role="status">Cargando las citas de hoy…</section>
+  } @else if (error()) {
+    <section class="empty-state error-state" role="alert">
+      <p>{{ error() }}</p>
+      <button class="secondary" type="button" (click)="retry()">Reintentar</button>
+    </section>
+  } @else if (appointments().length === 0) {
+    <section class="empty-state">
+      <svg lucideCalendarDays aria-hidden="true" [strokeWidth]="1.75"></svg>
+      <strong>No hay citas para hoy.</strong>
+      <button class="primary" type="button" (click)="openCreate()">+ Nueva cita</button>
+    </section>
+  } @else {
+    <section class="appointment-queue" aria-label="Citas de hoy">
+      @for (appointment of appointments(); track appointment.id) {
+        <article class="appointment-card" [class.next]="isNext(appointment)"
+          [class.in-progress]="isNext(appointment) && isInProgress(appointment)"
+          [class.closed]="appointment.status === 'COMPLETED' || appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW'">
+          <div class="time-block">{{ time(appointment.startsAt) }}</div>
+          <div class="appointment-content">
+            @if (isNext(appointment)) {
+              <span class="next-label">{{ isInProgress(appointment) ? 'En curso' : 'Siguiente' }}</span>
+            }
+            <h2 [class.strikethrough]="appointment.status === 'CANCELLED'">
+              {{ appointment.title }} - {{ appointment.patientName }}
+            </h2>
+            <p class="owner">{{ appointment.ownerName }}</p>
+            @if (appointment.alergias || appointment.manejoNervioso || appointment.patologiaCronica) {
+              <div class="clinical-alerts" aria-label="Alertas clínicas">
+                @if (appointment.alergias) {
+                  <span>Alergia: {{ appointment.detalleAlergias || 'sin especificar' }}</span>
+                }
+                @if (appointment.manejoNervioso) {
+                  <span>Manejo nervioso</span>
+                }
+                @if (appointment.patologiaCronica) {
+                  <span>Patología crónica: {{ appointment.detallePatologia || 'sin especificar' }}</span>
+                }
+              </div>
+            }
+            @if (appointment.notes) { <p class="notes">{{ appointment.notes }}</p> }
+            <div class="card-actions">
+              <a class="secondary" [routerLink]="['/clinica/pacientes', appointment.patientId]">Abrir ficha</a>
+              @if (appointment.status === 'SCHEDULED' || appointment.status === 'EN_SALA' || appointment.status === 'EN_CONSULTA') {
+                <button class="complete" type="button" [disabled]="busyAppointmentId() !== null"
+                  (click)="changeStatus(appointment, 'COMPLETED')">Completar</button>
+                <button class="secondary" type="button" [disabled]="busyAppointmentId() !== null"
+                  (click)="changeStatus(appointment, 'CANCELLED')">Cancelar</button>
+                <button class="no-show" type="button" [disabled]="busyAppointmentId() !== null"
+                  (click)="changeStatus(appointment, 'NO_SHOW')">No vino</button>
               }
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+          <span [class]="'status ' + appointment.status">{{ statusLabel(appointment.status) }}</span>
+        </article>
       }
     </section>
-
-    <section class="data-section" aria-labelledby="medications-heading">
-      <header class="section-header">
-        <div>
-          <h2 id="medications-heading">Medicamentos</h2>
-          <p>{{ medications().length }} registrados</p>
-        </div>
-        <a routerLink="/clinica/inventario">Ver inventario</a>
-      </header>
-
-      @if (medicationsLoading()) {
-        <p class="state-message" role="status">Cargando medicamentos…</p>
-      } @else if (medicationsError()) {
-        <div class="state-message error" role="alert">
-          <p>{{ medicationsError() }}</p>
-          <button type="button" (click)="retryMedications()">Reintentar</button>
-        </div>
-      } @else if (medications().length === 0) {
-        <p class="state-message">No hay medicamentos registrados.</p>
-      } @else {
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Medicamento</th><th>Stock</th><th>Estado</th></tr>
-            </thead>
-            <tbody>
-              @for (medication of medications(); track medication.id) {
-                <tr>
-                  <td>{{ medication.name }}<small>{{ medication.unit }}</small></td>
-                  <td class="numeric">
-                    {{ medication.stock === null ? 'Sin control' : (medication.stock | number:'1.0-2') }}
-                  </td>
-                  <td><span [class]="'status ' + medication.state">{{ medicationStateLabel(medication.state) }}</span></td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-    </section>
-  </div>
+  }
 </main>

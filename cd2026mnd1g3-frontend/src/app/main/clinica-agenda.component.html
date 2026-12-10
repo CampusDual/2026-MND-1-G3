@@ -34,12 +34,13 @@
             }
             @if (appointment.notes) { <small>{{ appointment.notes }}</small> }
           </div>
-          <span class="status" [class]="appointment.status">{{ appointment.status === 'SCHEDULED' ? 'Programada' : appointment.status === 'COMPLETED' ? 'Completada' : 'Cancelada' }}</span>
+          <span class="status" [class]="appointment.status">{{ statusLabel(appointment.status) }}</span>
           <div class="actions">
             <button type="button" [disabled]="busyAppointmentId() !== null" (click)="openEdit(appointment)">Editar</button>
-            @if (appointment.status === 'SCHEDULED') {
+            @if (appointment.status === 'SCHEDULED' || appointment.status === 'EN_SALA' || appointment.status === 'EN_CONSULTA') {
               <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'COMPLETED')">Completar</button>
               <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'CANCELLED')">Cancelar</button>
+              <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'NO_SHOW')">No vino</button>
             } @else if (appointment.status === 'CANCELLED') {
               <button type="button" [disabled]="busyAppointmentId() !== null" (click)="changeStatus(appointment, 'SCHEDULED')">Reactivar</button>
             }
@@ -63,11 +64,23 @@
                 @for (patient of patients(); track patient.id) { <option [ngValue]="patient.id">{{ patient.nombre }}</option> }
               </select>
             </label>
+            @if (noticesForSelectedPatient().length > 0) {
+              <label>Vincular a aviso pendiente (opcional)
+                <select formControlName="avisoId">
+                  <option [ngValue]="null">Sin vincular</option>
+                  @for (notice of noticesForSelectedPatient(); track notice.id) {
+                    <option [ngValue]="notice.id">{{ notice.titulo }} · {{ notice.fechaObjetivo | date:'dd/MM/yyyy' }}</option>
+                  }
+                </select>
+              </label>
+            }
             <label>Motivo o título<input formControlName="title" maxlength="150"></label>
             <label>Inicio<input type="datetime-local" formControlName="startsAt"></label>
             <label>Fin (opcional)<input type="datetime-local" formControlName="endsAt"></label>
             <label>Estado<select formControlName="status">
-              <option value="SCHEDULED">Programada</option><option value="COMPLETED">Completada</option><option value="CANCELLED">Cancelada</option>
+              <option value="SCHEDULED">Programada</option><option value="EN_SALA">En sala</option>
+              <option value="EN_CONSULTA">En consulta</option><option value="COMPLETED">Completada</option>
+              <option value="CANCELLED">Cancelada</option><option value="NO_SHOW">No vino</option>
             </select></label>
             <label>Notas<textarea formControlName="notes" rows="4" maxlength="2000"></textarea></label>
             @if (formError()) { <p class="form-error" role="alert">{{ formError() }}</p> }

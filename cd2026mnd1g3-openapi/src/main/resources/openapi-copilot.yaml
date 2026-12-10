@@ -1159,6 +1159,8 @@ components:
         discardReason: {type: string, maxLength: 255, nullable: true}
         discardedAt: {type: string, format: date-time, nullable: true}
         vaccineId: {type: integer, format: int64, nullable: true}
+        citaId: {type: integer, format: int64, nullable: true}
+        citaFechaHora: {type: string, format: date-time, nullable: true}
     CambioEstadoAviso:
       type: object
       required: [estado]
@@ -1212,7 +1214,7 @@ components:
         discardReason: {type: string, maxLength: 255, nullable: true}
     CitaClinica:
       type: object
-      required: [id, patientId, patientName, title, startsAt, status, alergias, patologiaCronica]
+      required: [id, patientId, patientName, title, startsAt, status, alergias, patologiaCronica, manejoNervioso, ownerName]
       properties:
         id: {type: integer, format: int64}
         patientId: {type: integer, format: int64}
@@ -1221,11 +1223,14 @@ components:
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time, nullable: true}
         notes: {type: string, maxLength: 2000, nullable: true}
-        status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+        status: {type: string, enum: [SCHEDULED, EN_SALA, EN_CONSULTA, COMPLETED, CANCELLED, NO_SHOW]}
         alergias: {type: boolean}
         detalleAlergias: {type: string, maxLength: 255, nullable: true}
         patologiaCronica: {type: boolean}
         detallePatologia: {type: string, maxLength: 255, nullable: true}
+        manejoNervioso: {type: boolean}
+        ownerName: {type: string}
+        avisoId: {type: integer, format: int64, nullable: true}
     CitaClinicaRequest:
       type: object
       required: [patientId, title, startsAt, status]
@@ -1235,12 +1240,13 @@ components:
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time, nullable: true}
         notes: {type: string, maxLength: 2000, nullable: true}
-        status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+        status: {type: string, enum: [SCHEDULED, EN_SALA, EN_CONSULTA, COMPLETED, CANCELLED, NO_SHOW]}
+        avisoId: {type: integer, format: int64, nullable: true}
     AppointmentStatusRequest:
       type: object
       required: [status]
       properties:
-        status: {type: string, enum: [SCHEDULED, COMPLETED, CANCELLED]}
+        status: {type: string, enum: [SCHEDULED, EN_SALA, EN_CONSULTA, COMPLETED, CANCELLED, NO_SHOW]}
     Medication:
       type: object
       required: [id, name, unit, state]

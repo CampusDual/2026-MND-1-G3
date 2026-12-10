@@ -14,6 +14,7 @@ import com.campusdual.cd2026mnd1g3.model.entity.AvisoClinicoEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
 import com.campusdual.cd2026mnd1g3.model.repository.AvisoClinicoRepository;
+import com.campusdual.cd2026mnd1g3.model.repository.CitaClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -31,11 +32,14 @@ import java.util.List;
 public class AvisoClinicoServiceImpl implements AvisoClinicoService {
     private final AvisoClinicoRepository avisoRepository;
     private final PacienteClinicaRepository pacienteRepository;
+    private final CitaClinicaRepository citaRepository;
 
     public AvisoClinicoServiceImpl(AvisoClinicoRepository avisoRepository,
-                                   PacienteClinicaRepository pacienteRepository) {
+                                   PacienteClinicaRepository pacienteRepository,
+                                   CitaClinicaRepository citaRepository) {
         this.avisoRepository = avisoRepository;
         this.pacienteRepository = pacienteRepository;
+        this.citaRepository = citaRepository;
     }
 
     @Override
@@ -228,6 +232,9 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
     private AvisoClinicoDto toDto(AvisoClinicoEntity aviso) {
         PacienteClinicaEntity paciente = aviso.getPaciente();
         var owner = paciente.getPropietario();
+        var cita = citaRepository.findCurrentByNoticeId(
+                aviso.getId(), List.of("CANCELLED", "NO_SHOW"), PageRequest.of(0, 1))
+                .stream().findFirst().orElse(null);
         return new AvisoClinicoDto(
                 aviso.getId(), aviso.getClinicaId(), paciente.getId(), owner.getId(),
                 paciente.getNombre(),
@@ -242,7 +249,9 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
                 aviso.getMotivoDescarte(), aviso.isActivo(),
                 ClinicAlertStatus.valueOf(aviso.getAlertStatus()),
                 aviso.getDiscardReason(), aviso.getDiscardedAt(),
-                aviso.getVaccine() == null ? null : aviso.getVaccine().getId());
+                aviso.getVaccine() == null ? null : aviso.getVaccine().getId(),
+                cita == null ? null : cita.getId(),
+                cita == null ? null : cita.getStartsAt());
     }
 
     private void applyAlertStatus(

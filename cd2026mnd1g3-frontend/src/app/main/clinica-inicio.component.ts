@@ -1,103 +1,153 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
-import { EMPTY, expand, reduce } from 'rxjs';
-import { ClinicaPacienteService } from '../core/clinica-paciente.service';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { LucideCalendarDays } from '@lucide/angular';
+import { ClinicaAgendaService } from '../core/clinica-agenda.service';
+import { ClinicaCita, ClinicaCitaRequest } from '../core/clinica-agenda.models';
 import { httpErrorMessage } from '../core/http-error-message';
-import { PacienteClinica } from '../core/clinica-paciente.models';
-import { Medication, MedicationState } from '../core/medication.models';
-import { MedicationService } from '../core/medication.service';
+import { ToastService } from '../core/toast.service';
 
-/** Resumen de las mascotas registradas y del inventario de medicamentos. */
+/** Agenda operativa de la clínica limitada a las citas del día local actual. */
 @Component({
   selector: 'app-clinica-inicio',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, LucideCalendarDays],
   templateUrl: './clinica-inicio.component.html',
   styleUrl: './clinica-inicio.component.scss'
 })
 export class ClinicaInicioComponent {
-  private readonly patientsService = inject(ClinicaPacienteService);
-  private readonly medicationService = inject(MedicationService);
+  private readonly agenda = inject(ClinicaAgendaService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly patients = signal<PacienteClinica[]>([]);
-  readonly medications = signal<Medication[]>([]);
-  readonly patientsLoading = signal(false);
-  readonly medicationsLoading = signal(false);
-  readonly patientsError = signal('');
-  readonly medicationsError = signal('');
+  readonly appointments = signal<ClinicaCita[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly busyAppointmentId = signal<number | null>(null);
+  readonly today = this.localDate();
+  readonly activeAppointments = computed(() => this.appointments().filter(item =>
+    ['SCHEDULED', 'EN_SALA', 'EN_CONSULTA'].includes(item.status)));
+  readonly completedCount = computed(() =>
+    this.appointments().filter(item => item.status === 'COMPLETED').length);
+  readonly nextAppointmentId = computed(() => this.activeAppointments()[0]?.id ?? null);
 
   constructor() {
-    this.loadPatients();
-    this.loadMedications();
+    this.loadToday();
+    this.agenda.changes.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.loadToday());
   }
 
-  retryPatients(): void {
-    this.loadPatients();
-  }
-
-  retryMedications(): void {
-    this.loadMedications();
-  }
-
-  speciesLabel(species: PacienteClinica['especie']): string {
-    const labels: Record<PacienteClinica['especie'], string> = {
-      PERRO: 'Perro',
-      GATO: 'Gato',
-      PAJARO: 'Pájaro',
-      OTRO: 'Exótico'
-    };
-    return labels[species];
-  }
-
-  medicationStateLabel(state: MedicationState): string {
-    const labels: Record<MedicationState, string> = {
-      untracked: 'Sin control de stock',
-      out: 'Sin stock',
-      low: 'Bajo mínimo',
-      ok: 'Disponible'
-    };
-    return labels[state];
-  }
-
-  private loadPatients(): void {
-    this.patientsLoading.set(true);
-    this.patientsError.set('');
-    this.patientsService.findPacientes('', 0, 100).pipe(
-      expand(page => page.page + 1 < page.totalPages
-        ? this.patientsService.findPacientes('', page.page + 1, 100)
-        : EMPTY),
-      reduce((all, page) => all.concat(page.content), [] as PacienteClinica[]),
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: patients => {
-        this.patients.set(patients);
-        this.patientsLoading.set(false);
-      },
-      error: error => {
-        this.patientsLoading.set(false);
-        this.patientsError.set(httpErrorMessage(error, 'No se pudieron cargar las mascotas.'));
-      }
+  openCreate(): void {
+    void this.router.navigate(['/clinica/agenda'], {
+      queryParams: { createFromDay: true, date: this.today }
     });
   }
 
-  private loadMedications(): void {
-    this.medicationsLoading.set(true);
-    this.medicationsError.set('');
-    this.medicationService.load(true).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: medications => {
-        this.medications.set(medications);
-        this.medicationsLoading.set(false);
-      },
-      error: error => {
-        this.medicationsLoading.set(false);
-        this.medicationsError.set(httpErrorMessage(error, 'No se pudieron cargar los medicamentos.'));
-      }
-    });
+  retry(): void {
+    this.loadToday();
+  }
+
+  changeStatus(appointment: ClinicaCita, status: ClinicaCitaRequest['status']): void {
+    if (this.busyAppointmentId() !== null) return;
+    this.busyAppointmentId.set(appointment.id);
+    this.agenda.changeStatus(appointment.id, status)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: updated => {
+          this.busyAppointmentId.set(null);
+          const synced = updated.avisoId != null;
+          if (status === 'COMPLETED') {
+            this.toast.success(synced
+              ? 'Cita completada y aviso sincronizado.'
+              : 'Cita completada.');
+          } else if (status === 'NO_SHOW') {
+            this.toast.success(synced
+              ? 'Cita marcada como No vino; aviso reactivado.'
+              : 'Cita marcada como No vino.');
+          } else {
+            this.toast.success(synced
+              ? 'Cita cancelada; aviso reactivado.'
+              : 'Cita cancelada.');
+          }
+        },
+        error: error => {
+          this.busyAppointmentId.set(null);
+          this.toast.error(httpErrorMessage(error, 'No se pudo actualizar la cita.'));
+        }
+      });
+  }
+
+  summary(): string {
+    const activeCount = this.activeAppointments().length;
+    const completed = this.completedCount();
+    const planned = `${activeCount} ${activeCount === 1 ? 'cita programada' : 'citas programadas'} hoy`;
+    if (activeCount === 0 && completed === 0) return 'No hay citas programadas hoy.';
+    if (activeCount === 0) return `Sin citas pendientes para hoy · ${this.completedLabel(completed)}`;
+    return completed > 0 ? `${planned} · ${this.completedLabel(completed)}` : planned;
+  }
+
+  time(startsAt: string): string {
+    return startsAt.slice(11, 16);
+  }
+
+  isNext(appointment: ClinicaCita): boolean {
+    return appointment.id === this.nextAppointmentId();
+  }
+
+  isInProgress(appointment: ClinicaCita): boolean {
+    if (appointment.status === 'EN_SALA' || appointment.status === 'EN_CONSULTA') return true;
+    if (appointment.status !== 'SCHEDULED') return false;
+    const now = this.localDateTime();
+    return appointment.startsAt <= now && Boolean(appointment.endsAt && appointment.endsAt >= now);
+  }
+
+  statusLabel(status: ClinicaCita['status']): string {
+    const labels: Record<ClinicaCita['status'], string> = {
+      SCHEDULED: 'Programada',
+      EN_SALA: 'En sala',
+      EN_CONSULTA: 'En consulta',
+      COMPLETED: 'Completada',
+      CANCELLED: 'Cancelada',
+      NO_SHOW: 'No vino'
+    };
+    return labels[status];
+  }
+
+  private loadToday(): void {
+    this.loading.set(true);
+    this.error.set('');
+    this.agenda.find(this.today, this.today)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: appointments => {
+          this.appointments.set(appointments
+            .filter(appointment => this.localDatePart(appointment.startsAt) === this.today)
+            .sort((left, right) => left.startsAt.localeCompare(right.startsAt)));
+          this.loading.set(false);
+        },
+        error: error => {
+          this.loading.set(false);
+          this.error.set(httpErrorMessage(error, 'No se pudieron cargar las citas de hoy.'));
+          this.toast.error(this.error());
+        }
+      });
+  }
+
+  private completedLabel(count: number): string {
+    return `${count} ${count === 1 ? 'completada' : 'completadas'}`;
+  }
+
+  private localDatePart(value: string): string {
+    return value.slice(0, 10);
+  }
+
+  private localDate(date = new Date()): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  private localDateTime(date = new Date()): string {
+    return `${this.localDate(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
   }
 }

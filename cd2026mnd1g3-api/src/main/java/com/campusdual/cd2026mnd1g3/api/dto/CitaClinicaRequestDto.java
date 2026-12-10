@@ -11,4 +11,11 @@ public record CitaClinicaRequestDto(
         @NotNull LocalDateTime startsAt,
         LocalDateTime endsAt,
         @Size(max = 2000) String notes,
-        @NotBlank String status) {}
+        @NotBlank String status,
+        Long avisoId) {
+    public CitaClinicaRequestDto(
+            Long patientId, String title, LocalDateTime startsAt,
+            LocalDateTime endsAt, String notes, String status) {
+        this(patientId, title, startsAt, endsAt, notes, status, null);
+    }
+}

@@ -37,5 +37,7 @@ public record AvisoClinicoDto(
         ClinicAlertStatus alertStatus,
         String discardReason,
         LocalDateTime discardedAt,
-        Long vaccineId
+        Long vaccineId,
+        Long citaId,
+        LocalDateTime citaFechaHora
 ) {}
