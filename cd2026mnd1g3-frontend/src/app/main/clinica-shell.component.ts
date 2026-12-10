@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed,
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
-  LucideBell, LucideCalendarDays, LucideChevronDown, LucidePackage,
+  LucideBell, LucideCalendarDays, LucideChevronDown, LucideDownload, LucidePackage,
   LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
   LucidePlus, LucideStethoscope
 } from '@lucide/angular';
@@ -30,7 +30,7 @@ const ROLE_LABELS: Record<string, string> = {
     RouterLink, RouterLinkActive, RouterOutlet,
     ToastOutletComponent,
     LucideBell, LucideCalendarDays, LucideChevronDown, LucidePackage,
-    LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
+    LucideDownload, LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
     LucidePlus, LucideStethoscope
   ],
   templateUrl: './clinica-shell.component.html',
@@ -50,6 +50,9 @@ export class ClinicaShellComponent {
   readonly dailyCountError = signal('');
   /** Nombre, inicial y rol del usuario conectado para el menú de usuario. */
   readonly userName = computed<string>(() => this.auth.user()?.username ?? 'Usuario');
+  readonly isClinicAdmin = computed<boolean>(() =>
+    this.auth.user()?.roles?.includes('ROLE_CLINIC_ADMIN') ?? false
+  );
   readonly userInitial = computed<string>(() => this.userName().charAt(0).toUpperCase());
   readonly userRole = computed<string>(() => {
     const roles: string[] = this.auth.user()?.roles ?? [];

@@ -84,7 +84,7 @@
           <label>Apellidos<input formControlName="apellidos" autocomplete="family-name">
             @if (fieldError(ownerForm.controls.apellidos)) { <small class="field-error">{{ fieldError(ownerForm.controls.apellidos) }}</small> }
           </label>
-          <label>Teléfono<input formControlName="telefono" placeholder="+34600123456">
+          <label>Teléfono<input formControlName="telefono" placeholder="600111222 o +34600111222">
             @if (fieldError(ownerForm.controls.telefono)) { <small class="field-error">{{ fieldError(ownerForm.controls.telefono) }}</small> }
           </label>
           <label>Email<input formControlName="email" type="email">

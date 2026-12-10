@@ -68,35 +68,123 @@
       <section class="tab-panel">
         <div class="section-toolbar">
           <div><h2>Historial Clínico</h2><p>{{ consultations().length }} {{ consultations().length === 1 ? 'consulta registrada' : 'consultas registradas' }}</p></div>
-          <button class="primary" type="button" [disabled]="pet.fallecido" (click)="openConsultationForm()">+ Nueva consulta</button>
+          <div class="form-actions">
+            <button class="secondary" type="button" [disabled]="pet.fallecido" (click)="openAttachmentDialog()">Adjuntar</button>
+            <button class="primary" type="button" [disabled]="pet.fallecido" (click)="openConsultationForm()">+ Nueva consulta</button>
+          </div>
         </div>
-        @if (consultations().length > 0) {
+        @if (historyEntries().length > 0) {
           <div class="timeline">
-            @for (consultation of consultations(); track consultation.id) {
-              <article class="consultation-card">
-                <header>
-                  <strong>{{ consultation.consultationDate | date:'dd/MM/yyyy HH:mm' }}</strong>
-                  <div class="consultation-actions">
-                    <span>{{ consultation.vetName || 'Veterinario no indicado' }}@if (consultation.weightKg) { · {{ consultationWeightLabel(consultation) }} }</span>
-                    <button class="delete-consultation" type="button" aria-label="Eliminar consulta"
-                      title="Eliminar consulta" (click)="deleteSoapConsultation(consultation)">
-                      <svg lucideTrash2 aria-hidden="true" [strokeWidth]="1.75"></svg>
-                    </button>
+            @for (entry of historyEntries(); track entry.type + ':' + entry.id) {
+              @if (entry.type === 'consultation') {
+                <article class="consultation-card">
+                  <header>
+                    <strong>{{ entry.consultation.consultationDate | date:'dd/MM/yyyy HH:mm' }}</strong>
+                    <div class="consultation-actions">
+                      <span>{{ entry.consultation.vetName || 'Veterinario no indicado' }}@if (entry.consultation.weightKg) { · {{ consultationWeightLabel(entry.consultation) }} }</span>
+                      <button class="delete-consultation" type="button" aria-label="Eliminar consulta"
+                        title="Eliminar consulta" (click)="deleteSoapConsultation(entry.consultation)">
+                        <svg lucideTrash2 aria-hidden="true" [strokeWidth]="1.75"></svg>
+                      </button>
+                    </div>
+                  </header>
+                  <div class="soap-grid">
+                    <section><span>S · Subjetivo</span><p>{{ entry.consultation.subjective || '—' }}</p></section>
+                    <section><span>O · Objetivo</span><p>{{ entry.consultation.objective || '—' }}</p></section>
+                    <section><span>A · Análisis</span><p>{{ entry.consultation.analysis || '—' }}</p></section>
+                    <section><span>P · Plan</span><p>{{ entry.consultation.plan || '—' }}</p></section>
                   </div>
-                </header>
-                <div class="soap-grid">
-                  <section><span>S · Subjetivo</span><p>{{ consultation.subjective || '—' }}</p></section>
-                  <section><span>O · Objetivo</span><p>{{ consultation.objective || '—' }}</p></section>
-                  <section><span>A · Análisis</span><p>{{ consultation.analysis || '—' }}</p></section>
-                  <section><span>P · Plan</span><p>{{ consultation.plan || '—' }}</p></section>
-                </div>
-              </article>
+                </article>
+              } @else {
+                <article class="attachment-card">
+                  <button class="attachment-open" type="button" (click)="openAttachment(entry.attachment)">
+                    @if (entry.attachment.mime.startsWith('image/') && attachmentPreviewUrls()[entry.attachment.id]) {
+                      <img [src]="attachmentPreviewUrls()[entry.attachment.id]" [alt]="entry.attachment.name">
+                    } @else {
+                      <span class="attachment-file-icon" aria-hidden="true">
+                        {{ entry.attachment.mime === 'application/pdf' ? 'PDF' : 'IMG' }}
+                      </span>
+                    }
+                    <span class="attachment-copy">
+                      <strong>{{ entry.attachment.name }}</strong>
+                      <small>{{ formatAttachmentSize(entry.attachment.size) }} · {{ entry.attachment.createdAt | date:'dd/MM/yyyy HH:mm' }}</small>
+                      <span class="attachment-link">Abrir archivo</span>
+                    </span>
+                  </button>
+                  <button class="delete-consultation" type="button" aria-label="Eliminar archivo"
+                    title="Eliminar archivo" (click)="deleteAttachment(entry.attachment)">
+                    <svg lucideTrash2 aria-hidden="true" [strokeWidth]="1.75"></svg>
+                  </button>
+                </article>
+              }
             }
           </div>
         } @else {
-          <div class="empty-state"><svg lucideStethoscope aria-hidden="true" [strokeWidth]="1.75"></svg><strong>Sin consultas todavía.</strong><span>Registra aquí las consultas clínicas del paciente.</span></div>
+          <div class="empty-state"><svg lucideStethoscope aria-hidden="true" [strokeWidth]="1.75"></svg><strong>Historial vacío.</strong><span>Registra una consulta o adjunta una analítica, radiografía o foto.</span></div>
         }
       </section>
+    }
+
+    @if (attachmentDialogOpen()) {
+      <div class="attachment-overlay" role="presentation" (click)="closeAttachmentDialog()">
+        <section class="attachment-dialog" role="dialog" aria-modal="true" aria-labelledby="attachment-dialog-title"
+          (click)="$event.stopPropagation()">
+          <header><div><h2 id="attachment-dialog-title">Adjuntar archivo</h2>
+            <p>Analíticas, radiografías o fotos (imagen o PDF, máx. 10 MB).</p></div>
+            <button type="button" class="drawer-close" aria-label="Cerrar" [disabled]="attachmentUploading()" (click)="closeAttachmentDialog()">×</button>
+          </header>
+          <div class="attachment-dialog-body">
+            <label class="drop-zone" (dragover)="$event.preventDefault()" (drop)="dropAttachmentFile($event)">
+              <span>Arrastra un archivo aquí o selecciónalo</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" [disabled]="attachmentUploading()"
+                (change)="selectAttachmentFile($event)">
+            </label>
+            @if (selectedAttachmentFile(); as file) {
+              <p class="selected-file">{{ file.name }} · {{ formatAttachmentSize(file.size) }}</p>
+            }
+            <label>Descripción (opcional)
+              <input [formControl]="attachmentName" maxlength="120" placeholder="Ej. Rx cadera lateral">
+            </label>
+            @if (attachmentProgress() !== null) {
+              <progress max="100" [value]="attachmentProgress() ?? 0"></progress>
+              <span class="muted">{{ attachmentProgress() }}%</span>
+            }
+            @if (attachmentError()) { <p class="message error" role="alert">{{ attachmentError() }}</p> }
+          </div>
+          <footer class="attachment-dialog-footer">
+            <button class="secondary" type="button" [disabled]="attachmentUploading()" (click)="closeAttachmentDialog()">Cancelar</button>
+            <button class="primary" type="button" [disabled]="attachmentUploading() || !selectedAttachmentFile()" (click)="uploadAttachment()">
+              {{ attachmentUploading() ? 'Subiendo…' : 'Adjuntar archivo' }}
+            </button>
+          </footer>
+        </section>
+      </div>
+    }
+
+    @if (viewerAttachment(); as attachment) {
+      <div class="attachment-viewer-overlay" role="presentation" (click)="closeAttachmentViewer()">
+        <section class="attachment-viewer" role="dialog" aria-modal="true" [attr.aria-label]="'Vista previa: ' + attachment.name"
+          (click)="$event.stopPropagation()">
+          <header><strong>{{ attachment.name }}</strong>
+            <div class="form-actions">
+              @if (attachment.mime === 'application/pdf') {
+                <button class="secondary" type="button" [disabled]="!viewerPdfUrl()" (click)="openAttachmentInNewTab()">Abrir en pestaña nueva</button>
+              }
+              <button class="secondary" type="button" [disabled]="!viewerImageUrl() && !viewerPdfUrl()" (click)="downloadAttachment()">Descargar</button>
+              <button type="button" class="drawer-close" aria-label="Cerrar visor" (click)="closeAttachmentViewer()">×</button>
+            </div>
+          </header>
+          <div class="attachment-viewer-content">
+            @if (attachment.mime.startsWith('image/')) {
+              @if (viewerImageUrl()) { <img [src]="viewerImageUrl()" [alt]="attachment.name"> }
+              @else { <span role="status">Cargando archivo…</span> }
+            } @else {
+              @if (viewerPdfUrl()) { <iframe [src]="viewerPdfUrl()" [title]="'Vista previa de ' + attachment.name"></iframe> }
+              @else { <span role="status">Cargando archivo…</span> }
+            }
+          </div>
+        </section>
+      </div>
     }
 
     @if (showConsultationForm()) {
@@ -104,7 +192,7 @@
         <aside class="soap-drawer" role="dialog" aria-modal="true" aria-labelledby="soap-drawer-title"
           cdkTrapFocus cdkTrapFocusAutoCapture (click)="$event.stopPropagation()">
           <header class="soap-drawer-header">
-            <div><h2 id="soap-drawer-title">Nueva consulta SOAP</h2><p>Añade los datos clínicos de esta visita.</p></div>
+            <div><h2 id="soap-drawer-title">Nueva consulta clínica</h2><p>Añade los datos clínicos de esta visita.</p></div>
             <button type="button" class="drawer-close" aria-label="Cerrar" (click)="requestCloseConsultationForm()">×</button>
           </header>
           <form [formGroup]="consultationForm" (ngSubmit)="submitConsultation()">

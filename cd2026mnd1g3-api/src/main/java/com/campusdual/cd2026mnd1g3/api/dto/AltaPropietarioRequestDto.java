@@ -9,6 +9,6 @@ public record AltaPropietarioRequestDto(
         @NotBlank @Size(max = 120) String nombre,
         @NotBlank @Size(max = 120) String apellidos,
         @Size(max = 20) String dniNif,
-        @NotBlank @Pattern(regexp = "^\\+[1-9][0-9]{7,14}$") String telefono,
+        @NotBlank @Pattern(regexp = "^\\+?[0-9]{9,15}$") String telefono,
         @Email @Size(max = 160) String email
 ) {}

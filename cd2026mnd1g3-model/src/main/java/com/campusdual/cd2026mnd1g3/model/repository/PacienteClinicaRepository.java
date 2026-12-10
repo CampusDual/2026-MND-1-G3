@@ -4,6 +4,7 @@ import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import com.campusdual.cd2026mnd1g3.api.enums.EspecieMascota;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
@@ -62,6 +63,10 @@ public interface PacienteClinicaRepository extends JpaRepository<PacienteClinica
             """)
     long countPatientsWithAlerts(@Param("clinicId") Long clinicId);
     Optional<PacienteClinicaEntity> findByClinicaIdAndMicrochip(Long clinicaId, String microchip);
+    boolean existsByClinicaIdAndPropietarioIdAndNombreNormalizadoAndDeletedFalse(
+            Long clinicaId, Long propietarioId, String nombreNormalizado);
+    @EntityGraph(attributePaths = "propietario")
+    List<PacienteClinicaEntity> findByClinicaIdAndDeletedFalseOrderByIdAsc(Long clinicaId);
     boolean existsByClinicaIdAndPropietarioIdAndNombreNormalizadoAndEspecie(
             Long clinicaId, Long propietarioId, String nombreNormalizado, EspecieMascota especie);
     List<PacienteClinicaEntity> findByClinicaIdAndPropietarioIdAndActivoTrueAndDeletedFalse(

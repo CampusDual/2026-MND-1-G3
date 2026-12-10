@@ -177,6 +177,14 @@ export interface ConsultaSoap {
   plan?: string;
 }
 
+export interface HistorialAdjunto {
+  id: number;
+  name: string;
+  mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'application/pdf';
+  size: number;
+  createdAt: string;
+}
+
 export interface CreateConsultaSoapRequest {
   vetId?: number;
   weightKg?: number;

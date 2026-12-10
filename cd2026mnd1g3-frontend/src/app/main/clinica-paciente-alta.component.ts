@@ -61,7 +61,7 @@ export class ClinicaPacienteAltaComponent {
     nombre: ['', [Validators.required, Validators.maxLength(120)]],
     apellidos: ['', [Validators.required, Validators.maxLength(120)]],
     dniNif: ['', Validators.maxLength(20)],
-    telefono: ['', [Validators.required, Validators.pattern(/^\+[1-9][0-9]{7,14}$/)]],
+    telefono: ['', [Validators.required, Validators.pattern(/^\+?[0-9]{9,15}$/)]],
     email: ['', [Validators.email, Validators.maxLength(160)]]
   });
 
@@ -279,7 +279,7 @@ export class ClinicaPacienteAltaComponent {
   fieldError(control: AbstractControl): string {
     if (!control.touched || !control.errors) return '';
     if (control.errors['required']) return 'Este campo es obligatorio.';
-    if (control.errors['pattern']) return 'Usa el formato internacional, por ejemplo +34600123456.';
+    if (control.errors['pattern']) return 'Usa entre 9 y 15 dígitos, con prefijo + opcional.';
     if (control.errors['email']) return 'Introduce un email válido.';
     if (control.errors['maxlength']) return 'Se ha superado la longitud máxima.';
     return 'Revisa el valor introducido.';

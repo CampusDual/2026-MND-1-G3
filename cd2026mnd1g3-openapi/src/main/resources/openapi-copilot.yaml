@@ -7,6 +7,66 @@ servers:
 security:
   - basicAuth: []
 paths:
+  /api/import/patients:
+    post:
+      summary: Importa tutores y mascotas desde un CSV
+      description: >-
+        Importación por filas limitada a 2 MiB y restringida al administrador de la clínica autenticada.
+        Acepta UTF-8 o Windows-1252 y separadores punto y coma o coma. Cabeceras:
+        tutor_nombre, tutor_apellidos, telefono, email, mascota, especie, raza, sexo,
+        nacimiento y microchip. Fechas dd/MM/yyyy o yyyy-MM-dd.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary, description: CSV de hasta 2 MiB}
+      responses:
+        '200':
+          description: Resultado con mascotas, tutores y filas omitidas
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImportacionPacientesResultado'}
+        '400':
+          description: CSV vacío, cabeceras obligatorias ausentes o archivo inválido
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CsvError'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413':
+          description: CSV superior al límite
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CsvError'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/export/{type}:
+    get:
+      summary: Exporta datos clínicos en CSV compatible con Excel
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: {type: string, enum: [patients]}
+      responses:
+        '200':
+          description: CSV UTF-8 con BOM, separado por punto y coma
+          headers:
+            Content-Disposition: {schema: {type: string, example: 'attachment; filename="patients-2026-12-10.csv"'}}
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+        '400':
+          description: Tipo de exportación desconocido
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CsvError'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalServer'}
   /api/ganaderia/explotaciones/{farmId}/animales/estado:
     patch:
       summary: Cambia estado sanitario masivo
@@ -113,6 +173,97 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/PacienteClinica'}
         '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/adjuntos:
+    get:
+      summary: Lista los archivos adjuntos al historial del paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Metadatos de adjuntos ordenados del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/HistorialAdjunto'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+    post:
+      summary: Adjunta una imagen o PDF al historial del paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                name: {type: string, maxLength: 120, description: Descripción opcional}
+      responses:
+        '201':
+          description: Archivo almacenado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HistorialAdjunto'}
+        '400':
+          description: Archivo vacío, demasiado grande o tipo no permitido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413':
+          description: Archivo superior al límite
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/pacientes/{patientId}/adjuntos/{attachmentId}:
+    delete:
+      summary: Elimina un archivo del historial del paciente
+      parameters:
+        - {name: patientId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: attachmentId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Archivo eliminado}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalServer'}
+  /api/clinica/adjuntos/{attachmentId}:
+    get:
+      summary: Descarga en línea un archivo privado del historial
+      parameters:
+        - {name: attachmentId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Bytes del archivo con Content-Type y Content-Disposition inline
+          headers:
+            X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}
+            Cache-Control: {schema: {type: string, example: private}}
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+            application/pdf: {schema: {type: string, format: binary}}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -956,6 +1107,26 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ApiError'}
   schemas:
+    ImportacionPacientesResultado:
+      type: object
+      required: [pets, owners, errors]
+      properties:
+        pets: {type: integer, minimum: 0}
+        owners: {type: integer, minimum: 0}
+        errors:
+          type: array
+          items: {$ref: '#/components/schemas/ImportacionPacientesError'}
+    ImportacionPacientesError:
+      type: object
+      required: [line, message]
+      properties:
+        line: {type: integer, minimum: 2}
+        message: {type: string}
+    CsvError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
     GanaderiaEstadoMasivoRequest:
       type: object
       required: [animalIds, estadoSanitario]
@@ -1406,6 +1577,15 @@ components:
         status: {type: integer, minimum: 400, maximum: 599}
         error: {type: string}
         message: {type: string}
+    HistorialAdjunto:
+      type: object
+      required: [id, name, mime, size, createdAt]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, maxLength: 120}
+        mime: {type: string, enum: [image/png, image/jpeg, image/webp, application/pdf]}
+        size: {type: integer, format: int64, minimum: 1, maximum: 10485760}
+        createdAt: {type: string, format: date-time}
     PacienteClinica:
       type: object
       required: [id, clinicaId, propietarioId, nombre, especie, fechaNacimientoEstimada, alergias, manejoNervioso, patologiaCronica, fallecido, alertasClinicas]

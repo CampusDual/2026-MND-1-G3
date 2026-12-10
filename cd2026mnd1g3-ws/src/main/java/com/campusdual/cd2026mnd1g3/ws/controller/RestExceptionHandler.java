@@ -2,11 +2,16 @@ package com.campusdual.cd2026mnd1g3.ws.controller;
 
 import com.campusdual.cd2026mnd1g3.model.exception.UserNotFoundException;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
+import com.campusdual.cd2026mnd1g3.model.exception.HistorialAdjuntoValidationException;
+import com.campusdual.cd2026mnd1g3.model.exception.ImportacionCsvValidationException;
+import com.campusdual.cd2026mnd1g3.model.exception.ImportacionCsvTooLargeException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -59,6 +64,39 @@ public class RestExceptionHandler {
             }
         }
         return buildErrorResponse(HttpStatus.BAD_REQUEST, message);
+    }
+
+    @ExceptionHandler(HistorialAdjuntoValidationException.class)
+    public ResponseEntity<Map<String, String>> handleAttachmentValidation(
+            HistorialAdjuntoValidationException exception) {
+        return ResponseEntity.badRequest().body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ImportacionCsvValidationException.class)
+    public ResponseEntity<Map<String, String>> handleCsvValidation(
+            ImportacionCsvValidationException exception) {
+        return ResponseEntity.badRequest().body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ImportacionCsvTooLargeException.class)
+    public ResponseEntity<Map<String, String>> handleCsvTooLarge(
+            ImportacionCsvTooLargeException exception) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, String>> handleUploadTooLarge(
+            MaxUploadSizeExceededException exception) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(Map.of("error", "El archivo supera el límite de 10 MB."));
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<Map<String, String>> handleMissingUploadPart(
+            MissingServletRequestPartException exception) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("error", "Selecciona un archivo para adjuntar."));
     }
 
     /**

@@ -15,6 +15,7 @@ import { ClinicaAgendaComponent } from './main/clinica-agenda.component';
 import { GanaderiaDirectorioComponent } from './main/ganaderia-directorio.component';
 import { GanaderiaExplotacionComponent } from './main/ganaderia-explotacion.component';
 import { GanaderiaHudComponent } from './main/ganaderia-hud.component';
+import { ClinicaImportExportComponent } from './main/clinica-import-export.component';
 
 export const routes: Routes = [
 	{ path: 'login', component: LoginComponent },
@@ -44,7 +45,8 @@ export const routes: Routes = [
 			{ path: 'pacientes/:id', component: ClinicaPacienteFichaComponent },
 			{ path: 'avisos', component: ClinicaAvisosComponent },
 			{ path: 'agenda', component: ClinicaAgendaComponent },
-			{ path: 'inventario', component: ClinicaInventarioComponent }
+			{ path: 'inventario', component: ClinicaInventarioComponent },
+			{ path: 'importar-exportar', component: ClinicaImportExportComponent }
 		]
 	},
 	{ path: 'portal', component: PortalSelectorComponent, canActivate: [authGuard] },

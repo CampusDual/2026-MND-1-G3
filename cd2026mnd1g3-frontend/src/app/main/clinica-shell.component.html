@@ -35,6 +35,11 @@
       <a routerLink="/clinica/inventario" routerLinkActive="active" (click)="closeDrawer()">
         <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg><span>Inventario</span>
       </a>
+      @if (isClinicAdmin()) {
+        <a routerLink="/clinica/importar-exportar" routerLinkActive="active" (click)="closeDrawer()">
+          <svg lucideDownload aria-hidden="true" [strokeWidth]="1.75"></svg><span>Importar y exportar</span>
+        </a>
+      }
     </nav>
     @if (dailyCountError()) {
       <p class="nav-error" role="status">{{ dailyCountError() }}</p>

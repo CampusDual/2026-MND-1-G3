@@ -1,0 +1,27 @@
+:host { display: block; min-width: 0; color: var(--text-primary); }
+.clinic-page { max-width: 1100px; margin: auto; padding: 28px 32px 48px; }
+.clinic-header { margin-bottom: 20px; }
+.eyebrow { color: var(--text-muted); font-size: 10px; font-weight: 750; letter-spacing: 1px; }
+h1 { margin: 6px 0; font-size: clamp(26px, 3vw, 36px); line-height: 1.3; }
+h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+h3 { margin: 14px 0 6px; font-size: 13px; }
+p { color: var(--text-muted); font-size: 12px; line-height: 1.55; }
+.clinic-header p { margin: 5px 0 0; }
+.transfer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.transfer-card { display: grid; align-content: start; gap: 13px; min-width: 0; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+.transfer-card > p { margin: 0; }
+code, pre { overflow-wrap: anywhere; padding: 10px; border-radius: 8px; background: var(--bg-canvas); color: var(--text-secondary); font-size: 11px; line-height: 1.55; white-space: pre-wrap; }
+pre { margin: -5px 0 0; }
+.file-picker { display: grid; gap: 6px; color: var(--text-secondary); font-size: 12px; font-weight: 650; }
+input[type="file"] { box-sizing: border-box; width: 100%; padding: 9px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 12px; }
+.selected-file { margin: -5px 0 0; overflow-wrap: anywhere; }
+.primary, .secondary { min-height: 40px; padding: 9px 13px; border: 0; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.primary { background: var(--brand-primary); color: var(--text-on-brand); }
+.primary:disabled { opacity: .55; cursor: wait; }
+.secondary { justify-self: start; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
+.export-card { min-height: 220px; }
+.result { padding: 12px; border-radius: 9px; background: var(--brand-soft-bg); color: var(--brand-soft-text); font-size: 12px; }
+.result ul { display: grid; gap: 5px; max-height: 240px; overflow: auto; margin: 0; padding-left: 20px; color: var(--text-secondary); }
+.message { margin: 14px 0 0; padding: 11px 13px; border-radius: 9px; font-size: 12px; }
+.message.error { background: var(--danger-soft-bg); color: var(--danger-text); }
+@media (max-width: 760px) { .clinic-page { padding: 20px 12px 32px; }.transfer-grid { grid-template-columns: minmax(0, 1fr); }.export-card { min-height: auto; } }
