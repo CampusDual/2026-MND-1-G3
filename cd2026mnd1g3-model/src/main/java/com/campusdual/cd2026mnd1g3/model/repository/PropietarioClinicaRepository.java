@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PropietarioClinicaRepository extends JpaRepository<PropietarioClinicaEntity, Long> {
-    List<PropietarioClinicaEntity> findByClinicaIdAndActivoTrue(Long clinicaId);
     Page<PropietarioClinicaEntity> findByClinicaIdAndActivoTrue(Long clinicaId, Pageable pageable);
     Optional<PropietarioClinicaEntity> findByIdAndClinicaIdAndActivoTrue(Long id, Long clinicaId);
     Optional<PropietarioClinicaEntity> findByClinicaIdAndTelefonoAndActivoTrue(Long clinicaId, String telefono);

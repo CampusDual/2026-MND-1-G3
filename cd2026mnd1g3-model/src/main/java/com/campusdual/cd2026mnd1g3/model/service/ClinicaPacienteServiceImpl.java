@@ -183,17 +183,17 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
             owner = propietarioRepository.findByIdAndClinicaIdAndActivoTrue(
                             request.clienteExistenteId(), clinicaId)
                     .orElseThrow(() -> new AccessDeniedException(
-                            "El propietario no pertenece a la clinica"));
+                            "El tutor no pertenece a la clinica"));
         } else {
             AltaPropietarioRequestDto newOwner = request.nuevoCliente();
             if (newOwner == null) {
-                throw new IllegalArgumentException("Debe indicar un cliente existente o uno nuevo");
+                throw new IllegalArgumentException("Debe indicar un tutor existente o uno nuevo");
             }
             propietarioRepository.findByClinicaIdAndTelefonoAndActivoTrue(
                             clinicaId, newOwner.telefono())
                     .ifPresent(existing -> {
                         throw new IllegalArgumentException(
-                                "Ya existe un cliente con ese telefono");
+                                "Ya existe un tutor con ese telefono");
                     });
             if (newOwner.dniNif() != null && !newOwner.dniNif().isBlank()) {
                 String dni = newOwner.dniNif().trim().toUpperCase();
@@ -201,7 +201,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                                 clinicaId, dni)
                         .ifPresent(existing -> {
                             throw new IllegalArgumentException(
-                                    "Ya existe un cliente con ese DNI/NIF");
+                                    "Ya existe un tutor con ese DNI/NIF");
                         });
             }
             owner = new PropietarioClinicaEntity();
@@ -227,6 +227,12 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                     });
         }
 
+        if (request.clienteExistenteId() != null && pacienteRepository
+                .findByClinicaIdAndPropietarioIdAndActivoTrueAndDeletedFalse(clinicaId, owner.getId()).stream()
+                .anyMatch(pet -> pet.getNombre().equalsIgnoreCase(request.nombre().trim()))) {
+            throw new IllegalArgumentException("Ese tutor ya tiene una mascota con ese nombre");
+        }
+
         PacienteClinicaEntity patient = new PacienteClinicaEntity();
         patient.setClinicaId(clinicaId);
         patient.setPropietario(owner);
@@ -247,12 +253,8 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         patient.setPesoInicial(request.pesoInicial());
         patient.setUnidadPeso(weightUnit(request.especie()));
         patient.setAlergias(request.alergias());
-        patient.setDetalleAlergias(request.alergias()
-                ? normalizeClinicalDetail(request.detalleAlergias()) : null);
         patient.setManejoNervioso(request.manejoNervioso());
         patient.setPatologiaCronica(request.patologiaCronica());
-        patient.setDetallePatologia(request.patologiaCronica()
-                ? normalizeClinicalDetail(request.detallePatologia()) : null);
         patient.setNotaBanderas(request.notaBanderas());
         patient.setEstadoPaciente(EstadoPaciente.ACTIVO);
         patient = pacienteRepository.save(patient);
@@ -345,6 +347,10 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                 .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
         if (request.microchip() != null && !request.microchip().isBlank()) {
             String microchip = request.microchip().trim();
+            // Solo se valida si cambia: un valor antiguo no debe impedir guardar el resto.
+            if (!microchip.equals(patient.getMicrochip())) {
+                validateMicrochip(microchip);
+            }
             pacienteRepository.findByClinicaIdAndMicrochip(clinicId, microchip)
                     .filter(existing -> !existing.getId().equals(patientId))
                     .ifPresent(existing -> {
@@ -385,9 +391,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
             patient.setSexo(request.sex());
         }
         if (request.birthDate() != null) {
-            if (request.birthDate().isAfter(LocalDate.now())) {
-                throw new IllegalArgumentException("La fecha de nacimiento no puede ser futura");
-            }
+            validateBirthDate(request.birthDate());
             // Una fecha exacta sustituye a la edad estimada del alta.
             patient.setFechaNacimiento(request.birthDate());
             patient.setFechaNacimientoEstimada(false);
@@ -397,25 +401,11 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         if (request.allergies() != null) {
             patient.setAlergias(request.allergies());
         }
-        if (request.detalleAlergias() != null) {
-            patient.setDetalleAlergias(patient.isAlergias()
-                    ? normalizeClinicalDetail(request.detalleAlergias()) : null);
-        }
-        if (!patient.isAlergias()) {
-            patient.setDetalleAlergias(null);
-        }
         if (request.nervousHandling() != null) {
             patient.setManejoNervioso(request.nervousHandling());
         }
         if (request.chronicCondition() != null) {
             patient.setPatologiaCronica(request.chronicCondition());
-        }
-        if (request.detallePatologia() != null) {
-            patient.setDetallePatologia(patient.isPatologiaCronica()
-                    ? normalizeClinicalDetail(request.detallePatologia()) : null);
-        }
-        if (!patient.isPatologiaCronica()) {
-            patient.setDetallePatologia(null);
         }
     }
 
@@ -451,12 +441,12 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
         }
         if (request.clienteExistenteId() == null
                 && (request.nuevoCliente() == null)) {
-            throw new IllegalArgumentException("Debe indicar un propietario");
+            throw new IllegalArgumentException("Debe indicar un tutor");
         }
         if (request.clienteExistenteId() != null
                 && request.nuevoCliente() != null) {
             throw new IllegalArgumentException(
-                    "No puede indicar propietario existente y nuevo simultaneamente");
+                    "No puede indicar tutor existente y nuevo simultaneamente");
         }
         if (!request.fechaNacimientoEstimada() && request.fechaNacimiento() == null) {
             throw new IllegalArgumentException(
@@ -467,6 +457,23 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
             throw new IllegalArgumentException(
                     "Debe indicar años o meses aproximados");
         }
+        validateBirthDate(request.fechaNacimiento());
+        if (!request.sinMicrochip()) {
+            validateMicrochip(request.microchip());
+        }
+    }
+
+    private void validateBirthDate(LocalDate birthDate) {
+        if (birthDate != null && (birthDate.isAfter(LocalDate.now())
+                || birthDate.isBefore(LocalDate.now().minusYears(100)))) {
+            throw new IllegalArgumentException("La fecha de nacimiento no es posible");
+        }
+    }
+
+    private void validateMicrochip(String microchip) {
+        if (microchip != null && !microchip.isBlank() && !microchip.trim().matches("[A-Za-z0-9]{9,15}")) {
+            throw new IllegalArgumentException("El microchip debe tener entre 9 y 15 letras o números");
+        }
     }
 
     private String normalizeBreed(String breed) {
@@ -475,11 +482,6 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
             return null;
         }
         return breed.trim();
-    }
-
-    /** Normaliza los detalles opcionales de las banderas clínicas. */
-    private String normalizeClinicalDetail(String detail) {
-        return detail == null || detail.isBlank() ? null : detail.trim();
     }
 
     private String weightUnit(EspecieMascota species) {
@@ -495,8 +497,7 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                 patient.isFechaNacimientoEstimada(), patient.getEdadAproxAnos(),
                 patient.getEdadAproxMeses(), patient.getSexo(), patient.getEsterilizado(),
                 patient.getPesoInicial(), patient.getUnidadPeso(), patient.isAlergias(),
-                patient.getDetalleAlergias(), patient.isManejoNervioso(),
-                patient.isPatologiaCronica(), patient.getDetallePatologia(),
+                patient.isManejoNervioso(), patient.isPatologiaCronica(),
                 patient.getNotaBanderas(), patient.getEstadoPaciente(),
                 toDto(patient.getPropietario()), patient.isFallecido(),
                 alertaRepository.findByClinicIdAndPatientIdAndActiveTrueOrderByLabelAsc(
@@ -505,6 +506,36 @@ public class ClinicaPacienteServiceImpl implements ClinicaPacienteService {
                         .map(alert -> new AlertaClinicaDto(
                                 alert.getId(), alert.getAlertKey(), alert.getLabel()))
                         .toList());
+    }
+
+    /** Corrige los datos de contacto del tutor sin permitir teléfono o DNI repetidos en la clínica. */
+    @Override
+    @Transactional
+    public PropietarioClinicaDto updateOwner(Long clinicId, Long ownerId, AltaPropietarioRequestDto request) {
+        PropietarioClinicaEntity owner = propietarioRepository.findByIdAndClinicaIdAndActivoTrue(ownerId, clinicId)
+                .orElseThrow(() -> new IllegalArgumentException("Tutor no encontrado"));
+        String phone = request.telefono().trim();
+        propietarioRepository.findByClinicaIdAndTelefonoAndActivoTrue(clinicId, phone)
+                .filter(other -> !other.getId().equals(ownerId))
+                .ifPresent(other -> {
+                    throw new IllegalArgumentException("Ya existe un tutor con ese teléfono");
+                });
+        String dni = request.dniNif() == null || request.dniNif().isBlank()
+                ? null : request.dniNif().trim().toUpperCase();
+        if (dni != null) {
+            propietarioRepository.findByClinicaIdAndDniNifAndActivoTrue(clinicId, dni)
+                    .filter(other -> !other.getId().equals(ownerId))
+                    .ifPresent(other -> {
+                        throw new IllegalArgumentException("Ya existe un tutor con ese DNI/NIF");
+                    });
+        }
+        owner.setNombre(request.nombre().trim());
+        owner.setApellidos(request.apellidos().trim());
+        owner.setTelefono(phone);
+        owner.setDniNif(dni);
+        owner.setEmail(request.email() == null || request.email().isBlank() ? null : request.email().trim());
+        owner.setNombreNormalizado(PacienteClinicaSpecifications.normalize(owner.getNombre() + " " + owner.getApellidos()));
+        return toDto(propietarioRepository.save(owner));
     }
 
     private PropietarioClinicaDto toDto(PropietarioClinicaEntity owner) {

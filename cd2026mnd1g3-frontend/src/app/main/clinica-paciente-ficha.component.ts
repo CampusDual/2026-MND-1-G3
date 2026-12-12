@@ -1,10 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Dialog } from '@angular/cdk/dialog';
 import { CommonModule } from '@angular/common';
-import { HttpEventType } from '@angular/common/http';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
   AbstractControl, FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators
 } from '@angular/forms';
@@ -15,18 +13,18 @@ import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { ClinicaVacuna, ClinicaVacunaRequest, ClinicAlertStatus } from '../core/clinica-vacuna.models';
 import { ClinicaVacunaService } from '../core/clinica-vacuna.service';
 import { ClinicaPacienteService } from '../core/clinica-paciente.service';
+import { PropietarioClinica } from '../core/clinica-paciente.models';
 import {
-  ConsultaSoap, EstadoEsterilizacion, HistorialAdjunto, PacienteClinica,
-  SexoMascota, UpdatePatientRequest, Veterinarian
+  ConsultaSoap, EstadoEsterilizacion, PacienteClinica, SexoMascota, UpdatePatientRequest, Veterinarian
 } from '../core/clinica-paciente.models';
 
 /** Banderas clínicas marcadas en el alta que se pueden activar o desactivar desde la ficha. */
 type PatientFlag = 'allergies' | 'nervousHandling' | 'chronicCondition';
-type ClinicalHistoryEntry =
-  | { type: 'consultation'; id: number; createdAt: string; consultation: ConsultaSoap }
-  | { type: 'attachment'; id: number; createdAt: string; attachment: HistorialAdjunto };
 import { httpErrorMessage } from '../core/http-error-message';
 import { ToastService } from '../core/toast.service';
+import { OwnerEditorComponent } from '../shared/owner-editor/owner-editor.component';
+import { PatientPrescriptionsComponent } from '../shared/patient-prescriptions/patient-prescriptions.component';
+import { PatientAttachmentsComponent } from '../shared/patient-attachments/patient-attachments.component';
 import { Medication, MedicationLine } from '../core/medication.models';
 import { MedicationService } from '../core/medication.service';
 import { MedicationLinesComponent } from '../shared/medication-lines/medication-lines.component';
@@ -40,12 +38,15 @@ import {
   LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideBellOff, LucideRotateCcw
 } from '@lucide/angular';
 
-/** Ficha clínica del paciente, historial clínico y avisos asociados. */
+/** Ficha clínica del paciente, historial SOAP y avisos asociados. */
 @Component({
   selector: 'app-clinica-paciente-ficha',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    OwnerEditorComponent,
+    PatientPrescriptionsComponent,
+    PatientAttachmentsComponent,
     CommonModule, ReactiveFormsModule, RouterLink, A11yModule,
     MedicationPickerComponent, MedicationLinesComponent,
     LucideAlertTriangle, LucideCake, LucideCat, LucideDog, LucideMicroscope,
@@ -55,7 +56,7 @@ import {
   templateUrl: './clinica-paciente-ficha.component.html',
   styleUrl: './clinica-paciente-ficha.component.scss'
 })
-export class ClinicaPacienteFichaComponent implements OnDestroy {
+export class ClinicaPacienteFichaComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(Dialog);
@@ -66,42 +67,11 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly formBuilder = inject(NonNullableFormBuilder);
-  private readonly sanitizer = inject(DomSanitizer);
   readonly returnParams: Record<string, string> = {};
   readonly patientId = signal<number | null>(null);
 
   readonly patient = signal<PacienteClinica | null>(null);
   readonly consultations = signal<ConsultaSoap[]>([]);
-  readonly historyAttachments = signal<HistorialAdjunto[]>([]);
-  readonly historyEntries = computed<ClinicalHistoryEntry[]>(() => [
-    ...this.consultations().map(consultation => ({
-      type: 'consultation' as const,
-      id: consultation.id,
-      createdAt: consultation.consultationDate,
-      consultation
-    })),
-    ...this.historyAttachments().map(attachment => ({
-      type: 'attachment' as const,
-      id: attachment.id,
-      createdAt: attachment.createdAt,
-      attachment
-    }))
-  ].sort((left, right) => right.createdAt.localeCompare(left.createdAt)));
-  readonly attachmentDialogOpen = signal(false);
-  readonly selectedAttachmentFile = signal<File | null>(null);
-  readonly attachmentUploading = signal(false);
-  readonly attachmentProgress = signal<number | null>(null);
-  readonly attachmentError = signal('');
-  readonly attachmentName = new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.maxLength(120)]
-  });
-  readonly attachmentPreviewUrls = signal<Record<number, string>>({});
-  readonly viewerAttachment = signal<HistorialAdjunto | null>(null);
-  readonly viewerImageUrl = signal<string | null>(null);
-  readonly viewerPdfUrl = signal<SafeResourceUrl | null>(null);
-  private viewerObjectUrl: string | null = null;
-  private readonly previewObjectUrls = new Map<number, string>();
   readonly notices = signal<AvisoClinico[]>([]);
   readonly vaccines = signal<ClinicaVacuna[]>([]);
   readonly vaccineLoading = signal(false);
@@ -122,7 +92,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
   readonly savingNotice = signal(false);
   readonly showConsultationForm = signal(false);
   readonly showNoticeForm = signal(false);
-  readonly activeTab = signal<'soap' | 'vaccines' | 'management'>('soap');
+  readonly activeTab = signal<'soap' | 'vaccines' | 'management' | 'files' | 'prescriptions'>('soap');
   readonly savingPatientData = signal(false);
   readonly savingAlert = signal(false);
   readonly alertOptions = [
@@ -158,9 +128,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     breed: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
     microchip: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(30)] }),
     sterilization: new FormControl<EstadoEsterilizacion>('DESCONOCIDO', { nonNullable: true }),
-    weight: new FormControl<number | null>(null, [Validators.min(0.01)]),
-    detalleAlergias: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] }),
-    detallePatologia: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] })
+    weight: new FormControl<number | null>(null, [Validators.min(0.01)])
   });
   readonly alertDraft = new FormControl(this.alertOptions[0], { nonNullable: true });
 
@@ -189,12 +157,6 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
       switchMap(patientId => patientId === null ? EMPTY : forkJoin({
           patient: this.patientsService.findPaciente(patientId),
           consultations: this.patientsService.findSoapConsultations(patientId),
-          attachments: this.patientsService.findHistoryAttachments(patientId).pipe(
-            catchError(error => {
-              this.toastService.error(httpErrorMessage(error, 'No se pudieron cargar los archivos del historial.'));
-              return of<HistorialAdjunto[]>([]);
-            })
-          ),
           notices: this.findAllNotices(),
           vaccines: this.vaccinesService.find(patientId).pipe(catchError(error => {
             this.vaccineError.set(httpErrorMessage(error, 'No se pudieron cargar las vacunas.'));
@@ -206,7 +168,6 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
       next: data => {
         this.patient.set(data.patient);
         this.consultations.set(data.consultations);
-        this.setHistoryAttachments(data.attachments);
         this.notices.set(data.notices.filter(item => item.pacienteId === data.patient.id));
         this.vaccines.set(data.vaccines);
         this.vaccineLoading.set(false);
@@ -218,9 +179,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
           breed: data.patient.raza ?? '',
           microchip: data.patient.microchip ?? '',
           sterilization: data.patient.esterilizado,
-          weight: data.patient.pesoInicial ?? null,
-          detalleAlergias: data.patient.detalleAlergias ?? '',
-          detallePatologia: data.patient.detallePatologia ?? ''
+          weight: data.patient.pesoInicial ?? null
         }, { emitEvent: false });
         this.loading.set(false);
       },
@@ -239,190 +198,20 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = Number(params.get('id'));
-      this.patientId.set(Number.isInteger(id) && id > 0 ? id : null);
+      this.patientId.set(Number.isInteger(id) && id >= 0 ? id : null);
       this.patient.set(null);
       this.consultations.set([]);
-      this.clearAttachmentUrls();
-      this.historyAttachments.set([]);
-      this.attachmentDialogOpen.set(false);
       this.notices.set([]);
       this.vaccines.set([]);
-      if (!this.patientId()) {
+      if (this.patientId() === null) {
         this.loading.set(false);
         this.error.set('El identificador del paciente no es válido.');
         this.patientLoadRequests.next(null);
         return;
       }
-
       const currentPatientId = this.patientId();
       if (currentPatientId) this.load(currentPatientId);
     });
-  }
-
-  ngOnDestroy(): void {
-    this.clearAttachmentUrls();
-  }
-
-  openAttachmentDialog(): void {
-    this.attachmentError.set('');
-    this.selectedAttachmentFile.set(null);
-    this.attachmentName.reset('');
-    this.attachmentDialogOpen.set(true);
-  }
-
-  closeAttachmentDialog(): void {
-    if (this.attachmentUploading()) return;
-    this.attachmentDialogOpen.set(false);
-    this.attachmentError.set('');
-    this.selectedAttachmentFile.set(null);
-  }
-
-  selectAttachmentFile(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
-    input.value = '';
-    this.validateSelectedFile(file);
-  }
-
-  dropAttachmentFile(event: DragEvent): void {
-    event.preventDefault();
-    const file = event.dataTransfer?.files.item(0) ?? null;
-    this.validateSelectedFile(file);
-  }
-
-  formatAttachmentSize(bytes: number): string {
-    return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(bytes / 1024)} KB`;
-  }
-
-  openAttachment(attachment: HistorialAdjunto): void {
-    this.closeAttachmentViewer();
-    this.viewerAttachment.set(attachment);
-    const cachedUrl = this.previewObjectUrls.get(attachment.id);
-    if (attachment.mime.startsWith('image/') && cachedUrl) {
-      this.viewerImageUrl.set(cachedUrl);
-      return;
-    }
-    this.patientsService.downloadHistoryAttachment(attachment.id).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: blob => {
-        const objectUrl = URL.createObjectURL(blob);
-        if (this.viewerAttachment()?.id !== attachment.id) {
-          URL.revokeObjectURL(objectUrl);
-          return;
-        }
-        if (attachment.mime.startsWith('image/')) {
-          this.setPreviewUrl(attachment.id, objectUrl);
-          this.viewerImageUrl.set(objectUrl);
-        } else {
-          this.viewerObjectUrl = objectUrl;
-          this.viewerPdfUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl));
-        }
-      },
-      error: error => {
-        if (this.viewerAttachment()?.id !== attachment.id) return;
-        this.viewerAttachment.set(null);
-        this.toastService.error(httpErrorMessage(error, 'No se pudo abrir el archivo.'));
-      }
-    });
-  }
-
-  closeAttachmentViewer(): void {
-    if (this.viewerObjectUrl) {
-      URL.revokeObjectURL(this.viewerObjectUrl);
-      this.viewerObjectUrl = null;
-    }
-    this.viewerAttachment.set(null);
-    this.viewerImageUrl.set(null);
-    this.viewerPdfUrl.set(null);
-  }
-
-  downloadAttachment(): void {
-    const attachment = this.viewerAttachment();
-    const objectUrl = this.viewerObjectUrl ?? (
-      attachment ? this.previewObjectUrls.get(attachment.id) ?? null : null
-    );
-    if (!attachment || !objectUrl) return;
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = attachment.name;
-    link.click();
-  }
-
-  openAttachmentInNewTab(): void {
-    if (!this.viewerObjectUrl) return;
-    window.open(this.viewerObjectUrl, '_blank', 'noopener,noreferrer');
-  }
-
-  deleteAttachment(attachment: HistorialAdjunto): void {
-    const patientId = this.patient()?.id;
-    if (!patientId) return;
-    this.confirmDestructiveAction({
-      title: 'Eliminar archivo',
-      description: `Se eliminará "${attachment.name}" del historial clínico.`,
-      confirmLabel: 'Eliminar archivo'
-    }, () => this.patientsService.deleteHistoryAttachment(patientId, attachment.id), () => {
-      this.historyAttachments.update(items => items.filter(item => item.id !== attachment.id));
-      this.revokePreviewUrl(attachment.id);
-      if (this.viewerAttachment()?.id === attachment.id) this.closeAttachmentViewer();
-      this.toastService.success('Archivo eliminado del historial.');
-    });
-  }
-
-  uploadAttachment(): void {
-    const patientId = this.patient()?.id;
-    const file = this.selectedAttachmentFile();
-    if (!patientId || !file) {
-      this.attachmentError.set('Selecciona un archivo para adjuntar.');
-      return;
-    }
-    if (this.attachmentName.invalid) {
-      this.attachmentError.set('La descripción no puede superar 120 caracteres.');
-      return;
-    }
-    this.attachmentUploading.set(true);
-    this.attachmentProgress.set(0);
-    this.attachmentError.set('');
-    this.patientsService.uploadHistoryAttachment(
-      patientId, file, this.attachmentName.getRawValue()
-    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: event => {
-        if (event.type === HttpEventType.UploadProgress && event.total) {
-          this.attachmentProgress.set(Math.round(event.loaded * 100 / event.total));
-        }
-        if (event.type === HttpEventType.Response && event.body) {
-          this.historyAttachments.update(items =>
-            [event.body!, ...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-          this.attachmentUploading.set(false);
-          this.attachmentProgress.set(null);
-          this.closeAttachmentDialog();
-          this.loadAttachmentPreview(event.body);
-          this.toastService.success('Archivo adjuntado');
-        }
-      },
-      error: error => {
-        this.attachmentUploading.set(false);
-        this.attachmentProgress.set(null);
-        this.attachmentError.set(httpErrorMessage(error, 'No se pudo adjuntar el archivo.'));
-      }
-    });
-  }
-
-  @HostListener('document:keydown.escape', ['$event'])
-  onEscape(event: KeyboardEvent): void {
-    if (this.viewerAttachment()) {
-      event.preventDefault();
-      this.closeAttachmentViewer();
-      return;
-    }
-    if (this.attachmentDialogOpen()) {
-      event.preventDefault();
-      this.closeAttachmentDialog();
-      return;
-    }
-    if (!this.showConsultationForm()) return;
-    event.preventDefault();
-    this.requestCloseConsultationForm();
   }
 
   openConsultationForm(): void {
@@ -511,7 +300,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
 
   saveVaccine(): void {
     const patientId = this.patientId();
-    if (!patientId || this.vaccineSaving()) return;
+    if (patientId === null || this.vaccineSaving()) return;
     this.vaccineForm.markAllAsTouched();
     if (this.vaccineForm.invalid) {
       this.vaccineError.set('Indica el nombre y la fecha de administración.');
@@ -545,7 +334,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
         this.upsertVaccine(vaccine);
         this.noticesService.changes.next();
         this.toastService.success(vaccineId ? 'Vacuna actualizada.' : 'Vacuna registrada.');
-        if (!vaccineId && medicationLine) this.useMedication(patientId, medicationLine);
+        if (vaccineId === null && medicationLine) this.useMedication(patientId, medicationLine);
       },
       error: error => {
         this.vaccineSaving.set(false);
@@ -556,7 +345,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
 
   changeVaccineStatus(vaccine: ClinicaVacuna): void {
     const patientId = this.patientId();
-    if (!patientId || this.vaccineActionId() !== null) return;
+    if (patientId === null || this.vaccineActionId() !== null) return;
     const status: ClinicAlertStatus = vaccine.alertStatus === 'DISCARDED' ? 'ACTIVE' : 'DISCARDED';
     const discardReason = status === 'DISCARDED' ? 'Descartada desde la ficha clínica' : undefined;
     this.vaccineActionId.set(vaccine.id);
@@ -576,7 +365,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
 
   deleteVaccine(vaccine: ClinicaVacuna): void {
     const patientId = this.patientId();
-    if (!patientId) return;
+    if (patientId === null) return;
     this.confirmDestructiveAction({
       title: 'Eliminar vacuna',
       description: 'La vacuna y su aviso de próxima dosis dejarán de mostrarse.',
@@ -678,7 +467,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
 
   patientWeightKg(): number | null {
     const latestSoapWeight = this.consultations().find(consultation =>
-      consultation.weightKg !== null && consultation.weightKg !== undefined && consultation.weightKg > 0
+      !consultation.annulled && consultation.weightKg !== null && consultation.weightKg !== undefined && consultation.weightKg > 0
     )?.weightKg;
     if (latestSoapWeight !== undefined) return Math.round((latestSoapWeight + Number.EPSILON) * 100) / 100;
     const patient = this.patient();
@@ -808,14 +597,18 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     });
   }
 
-  selectTab(tab: 'soap' | 'vaccines' | 'management'): void {
+  selectTab(tab: 'soap' | 'vaccines' | 'management' | 'files' | 'prescriptions'): void {
     this.activeTab.set(tab);
     this.error.set('');
   }
 
+  onOwnerSaved(owner: PropietarioClinica): void {
+    this.patient.update(patient => patient ? { ...patient, propietario: owner } : patient);
+  }
+
   retryLoad(): void {
     const patientId = this.patientId();
-    if (!patientId) {
+    if (patientId === null) {
       this.error.set('El identificador del paciente no es válido.');
       return;
     }
@@ -845,9 +638,7 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
       weight: form.weight ?? undefined,
       name: form.name.trim(),
       sex: form.sex,
-      birthDate: form.birthDate || undefined,
-      detalleAlergias: form.detalleAlergias.trim(),
-      detallePatologia: form.detallePatologia.trim()
+      birthDate: form.birthDate || undefined
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => {
         this.patient.set(updated);
@@ -883,10 +674,6 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     this.patientsService.updatePatient(patient.id, request).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => {
         this.patient.set(updated);
-        this.managementForm.patchValue({
-          detalleAlergias: updated.detalleAlergias ?? '',
-          detallePatologia: updated.detallePatologia ?? ''
-        }, { emitEvent: false });
         this.savingFlag.set(false);
       },
       error: error => {
@@ -966,24 +753,21 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     const patient = this.patient();
     if (!patient) return;
     this.confirmDestructiveAction({
-      title: 'Eliminar consulta SOAP',
-      description: 'La consulta dejará de mostrarse en el historial. Esta acción no modifica al resto de consultas.',
-      confirmLabel: 'Eliminar consulta'
+      title: 'Anular consulta',
+      description: 'La consulta quedará en el historial marcada como anulada. Esta acción no modifica al resto.',
+      confirmLabel: 'Anular consulta'
     }, () => this.patientsService.deleteSoapConsultation(patient.id, consultation.id), () => {
-      const remaining = this.consultations().filter(item => item.id !== consultation.id);
-      this.consultations.set(remaining);
-      if (consultation.weightKg !== null && consultation.weightKg !== undefined) {
-        const latestWeight = remaining.find(item =>
-          item.weightKg !== null && item.weightKg !== undefined && item.weightKg > 0
-        )?.weightKg;
-        this.patient.update(current => current ? {
-          ...current,
-          pesoInicial: latestWeight,
-          unidadPeso: latestWeight === undefined ? current.unidadPeso : 'kg'
-        } : current);
-        this.managementForm.controls.weight.setValue(latestWeight ?? null);
-      }
-      this.toastService.success('Consulta eliminada.');
+      this.consultations.update(items => items.map(item =>
+        item.id === consultation.id ? { ...item, annulled: true } : item));
+      // El peso vigente lo recalcula el servidor.
+      this.patientsService.findPaciente(patient.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: updated => {
+          this.patient.set(updated);
+          this.managementForm.controls.weight.setValue(updated.pesoInicial ?? null);
+        },
+        error: error => this.toastService.error(httpErrorMessage(error, 'No se pudo actualizar el peso.'))
+      });
+      this.toastService.success('Consulta anulada.');
     });
   }
 
@@ -1007,81 +791,6 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     this.vaccineLoading.set(true);
     this.vaccineError.set('');
     this.patientLoadRequests.next(patientId);
-  }
-
-  private validateSelectedFile(file: File | null): void {
-    this.attachmentError.set('');
-    if (!file) return;
-    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-    if (!allowedTypes.includes(file.type)) {
-      this.attachmentError.set('Formato no permitido. Selecciona un PNG, JPG, WEBP o PDF.');
-      this.selectedAttachmentFile.set(null);
-      return;
-    }
-    if (file.size === 0) {
-      this.attachmentError.set('El archivo está vacío.');
-      this.selectedAttachmentFile.set(null);
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      this.attachmentError.set('El archivo supera el límite de 10 MB.');
-      this.selectedAttachmentFile.set(null);
-      return;
-    }
-    this.selectedAttachmentFile.set(file);
-  }
-
-  private setHistoryAttachments(attachments: HistorialAdjunto[]): void {
-    this.historyAttachments.set(attachments);
-    for (const attachment of attachments) {
-      if (attachment.mime.startsWith('image/')) this.loadAttachmentPreview(attachment);
-    }
-  }
-
-  private loadAttachmentPreview(attachment: HistorialAdjunto): void {
-    if (!attachment.mime.startsWith('image/') || this.previewObjectUrls.has(attachment.id)) return;
-    this.patientsService.downloadHistoryAttachment(attachment.id).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: blob => {
-        const objectUrl = URL.createObjectURL(blob);
-        if (!this.historyAttachments().some(item => item.id === attachment.id)) {
-          URL.revokeObjectURL(objectUrl);
-          return;
-        }
-        this.setPreviewUrl(attachment.id, objectUrl);
-      },
-      error: error => this.toastService.error(httpErrorMessage(
-        error, `No se pudo cargar la miniatura de "${attachment.name}".`
-      ))
-    });
-  }
-
-  private setPreviewUrl(attachmentId: number, objectUrl: string): void {
-    this.revokePreviewUrl(attachmentId);
-    this.previewObjectUrls.set(attachmentId, objectUrl);
-    this.attachmentPreviewUrls.update(urls => ({ ...urls, [attachmentId]: objectUrl }));
-  }
-
-  private revokePreviewUrl(attachmentId: number): void {
-    const objectUrl = this.previewObjectUrls.get(attachmentId);
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    this.previewObjectUrls.delete(attachmentId);
-    this.attachmentPreviewUrls.update(urls => {
-      const { [attachmentId]: removed, ...remaining } = urls;
-      return remaining;
-    });
-  }
-
-  private clearAttachmentUrls(): void {
-    for (const objectUrl of this.previewObjectUrls.values()) URL.revokeObjectURL(objectUrl);
-    this.previewObjectUrls.clear();
-    this.attachmentPreviewUrls.set({});
-    if (this.viewerObjectUrl) URL.revokeObjectURL(this.viewerObjectUrl);
-    this.viewerObjectUrl = null;
-    this.viewerAttachment.set(null);
-    this.viewerImageUrl.set(null);
-    this.viewerPdfUrl.set(null);
   }
 
   private upsertVaccine(vaccine: ClinicaVacuna): void {
@@ -1171,4 +880,10 @@ export class ClinicaPacienteFichaComponent implements OnDestroy {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: KeyboardEvent): void {
+    if (!this.showConsultationForm()) return;
+    event.preventDefault();
+    this.requestCloseConsultationForm();
+  }
 }

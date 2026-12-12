@@ -14,10 +14,6 @@ public record AvisoClinicoDto(
         Long pacienteId,
         Long propietarioId,
         String nombrePaciente,
-        boolean alergias,
-        String detalleAlergias,
-        boolean patologiaCronica,
-        String detallePatologia,
         String nombrePropietario,
         String telefonoPropietario,
         String emailPropietario,
@@ -37,7 +33,5 @@ public record AvisoClinicoDto(
         ClinicAlertStatus alertStatus,
         String discardReason,
         LocalDateTime discardedAt,
-        Long vaccineId,
-        Long citaId,
-        LocalDateTime citaFechaHora
+        Long vaccineId
 ) {}

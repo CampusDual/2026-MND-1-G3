@@ -33,6 +33,10 @@ public class ConsultaSoapEntity {
     @Column(name = "vet_name", length = 160)
     private String veterinarianName;
 
+    /** Peso que tenía el paciente antes de esta consulta, para poder anularla sin perderlo. */
+    @Column(name = "previous_weight")
+    private Double previousWeight;
+
     @Column(name = "consultation_date", nullable = false)
     private LocalDateTime consultationDate;
 
@@ -84,6 +88,8 @@ public class ConsultaSoapEntity {
     public void setAnalysis(String analysis) { this.analysis = analysis; }
     public String getPlan() { return plan; }
     public void setPlan(String plan) { this.plan = plan; }
+    public Double getPreviousWeight() { return previousWeight; }
+    public void setPreviousWeight(Double previousWeight) { this.previousWeight = previousWeight; }
     public boolean isDeleted() { return deleted; }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
     public LocalDateTime getDeletedAt() { return deletedAt; }

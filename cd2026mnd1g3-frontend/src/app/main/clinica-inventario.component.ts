@@ -36,7 +36,6 @@ export class ClinicaInventarioComponent {
 
   readonly loading = signal(false);
   readonly error = signal('');
-  readonly search = signal('');
   readonly filter = signal<InventoryFilter>('ALL');
   readonly expandedId = signal<number | null>(null);
   readonly movements = signal<StockMovement[]>([]);
@@ -51,13 +50,11 @@ export class ClinicaInventarioComponent {
   readonly medications = this.service.medications;
 
   readonly filtered = computed(() => {
-    const term = this.normalize(this.search());
     const currentFilter = this.filter();
     return this.medications().filter(medication => {
-      const matchesTerm = !term || this.normalize(medication.name).includes(term);
       const matchesFilter = currentFilter === 'ALL'
         || (currentFilter === 'incomplete' ? medication.price === null : medication.state === currentFilter);
-      return matchesTerm && matchesFilter;
+      return matchesFilter;
     });
   });
   readonly counts = computed(() => ({
@@ -195,7 +192,7 @@ export class ClinicaInventarioComponent {
 
   merge(medication: Medication): void {
     const targetId = this.mergeTargetId();
-    if (!targetId || targetId === medication.id) return;
+    if (targetId === null || targetId === medication.id) return;
     const target = this.medications().find(item => item.id === targetId);
     if (!target) return;
     const data: ConfirmDialogData = {

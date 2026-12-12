@@ -1,0 +1,27 @@
+<form (submit)="create($event, medication, instructions, vet)">
+  <label>Medicamento<input #medication maxlength="160" placeholder="Ej. Meloxicam oral 1,5 mg/ml"></label>
+  <label>Pauta<textarea #instructions rows="3" maxlength="1000" placeholder="Dosis, frecuencia y duración"></textarea></label>
+  <label>Veterinario
+    <input #vet maxlength="160" list="prescription-vets">
+    <datalist id="prescription-vets">
+      @for (item of veterinarians(); track item.vetId) { <option [value]="item.fullName"></option> }
+    </datalist>
+  </label>
+  <button type="submit" [disabled]="saving() || patient().fallecido">{{ saving() ? 'Guardando…' : 'Guardar receta' }}</button>
+</form>
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+<ul>
+  @for (item of prescriptions(); track item.id) {
+    <li>
+      <div><strong>{{ item.medication }}</strong><small>{{ item.issuedOn | date:'dd/MM/yyyy' }} · {{ item.vetName }}</small><p>{{ item.instructions }}</p></div>
+      @if (item.annulled) {
+        <small>Anulada</small>
+      } @else {
+        <button type="button" (click)="print(item)">Imprimir</button>
+        <button type="button" (click)="annul(item)">Anular</button>
+      }
+    </li>
+  } @empty {
+    <li>Sin recetas todavía.</li>
+  }
+</ul>

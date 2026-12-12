@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
@@ -26,7 +26,7 @@ interface AvisoOwnerGroup {
   avisos: AvisoClinico[];
 }
 
-/** Tablero operativo manual de avisos clínicos por propietario y mascota. */
+/** Avisos clínicos manuales por tutor y mascota. */
 @Component({
   selector: 'app-clinica-avisos',
   standalone: true,
@@ -40,6 +40,7 @@ export class ClinicaAvisosComponent {
   private readonly patientService = inject(ClinicaPacienteService);
   private readonly dialog = inject(Dialog);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly loading = signal(false);
@@ -60,6 +61,7 @@ export class ClinicaAvisosComponent {
   readonly statusFilter = signal<'ACTIVE' | 'DISCARDED' | 'COMPLETED'>('ACTIVE');
   readonly editingAviso = signal<AvisoClinico | null>(null);
   readonly editSaving = signal(false);
+  readonly creating = signal(false);
   readonly editError = signal('');
   readonly pendingNoticeIds = signal<Set<number>>(new Set());
   readonly patients = signal<PacienteClinica[]>([]);
@@ -139,6 +141,12 @@ export class ClinicaAvisosComponent {
     this.load();
   }
 
+  openCreate(): void {
+    this.editError.set('');
+    this.editForm.reset({ pacienteId: null, categoria: 'REVISION', fechaObjetivo: this.localDate() });
+    this.creating.set(true);
+  }
+
   openEdit(aviso: AvisoClinico): void {
     this.editingAviso.set(aviso);
     this.editError.set('');
@@ -159,11 +167,12 @@ export class ClinicaAvisosComponent {
   closeEdit(): void {
     if (this.editSaving()) return;
     this.editingAviso.set(null);
+    this.creating.set(false);
   }
 
   saveEdit(): void {
     const aviso = this.editingAviso();
-    if (!aviso) return;
+    if (!aviso && !this.creating()) return;
     this.editForm.markAllAsTouched();
     if (this.editForm.invalid) {
       this.editError.set('Revisa los campos obligatorios y sus longitudes.');
@@ -171,8 +180,8 @@ export class ClinicaAvisosComponent {
     }
     const form = this.editForm.getRawValue();
     this.editSaving.set(true);
-    this.service.actualizar(aviso.id, {
-      pacienteId: form.pacienteId ?? aviso.pacienteId,
+    const request = {
+      pacienteId: form.pacienteId!,
       categoria: form.categoria,
       titulo: form.titulo.trim(),
       fechaObjetivo: form.fechaObjetivo,
@@ -182,12 +191,16 @@ export class ClinicaAvisosComponent {
       detalleClinico: form.detalleClinico.trim() || undefined,
       alertStatus: form.alertStatus,
       discardReason: form.discardReason.trim() || undefined
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: updated => {
+    };
+    const save$ = aviso ? this.service.actualizar(aviso.id, request) : this.service.crear(request);
+    save$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: saved => {
         this.editSaving.set(false);
         this.editingAviso.set(null);
-        this.replace(updated);
-        this.toast.success('Aviso actualizado.');
+        this.creating.set(false);
+        if (aviso) this.replace(saved);
+        else this.load();
+        this.toast.success(aviso ? 'Aviso actualizado.' : 'Aviso creado.');
       },
       error: error => {
         this.editSaving.set(false);
@@ -250,11 +263,15 @@ export class ClinicaAvisosComponent {
   }
 
   cita(aviso: AvisoClinico): void {
-    this.setState(aviso, 'CITA_AGENDADA');
+    void this.router.navigate(['/clinica/agenda'], {
+      queryParams: { paciente: aviso.pacienteId, motivo: aviso.titulo, aviso: aviso.id }
+    });
   }
 
   posponer(aviso: AvisoClinico, days?: number): void {
-    const date = new Date(aviso.fechaObjetivo);
+    // Un aviso atrasado se pospone desde hoy, no desde su fecha original.
+    const today = this.localDate();
+    const date = new Date(aviso.fechaObjetivo > today ? aviso.fechaObjetivo : today);
     if (days) {
       date.setDate(date.getDate() + days);
       const formatted = date.toISOString().slice(0, 10);
@@ -267,7 +284,7 @@ export class ClinicaAvisosComponent {
 
   confirmarPosponer(): void {
     const id = this.postponerAvisoId();
-    if (!id || !this.postponerFecha()) return;
+    if (id === null || !this.postponerFecha()) return;
     const aviso = this.avisos().find(item => item.id === id);
     if (!aviso) return;
     this.runNoticeAction(aviso, this.service.posponer(id, this.postponerFecha()),
@@ -284,7 +301,7 @@ export class ClinicaAvisosComponent {
 
   confirmarDescarte(): void {
     const id = this.discardAvisoId();
-    if (!id) return;
+    if (id === null) return;
     if (this.discardReason() === 'FALLECIMIENTO_BAJA'
       && !window.confirm('Confirma de nuevo: ¿dar de baja por fallecimiento y cancelar avisos futuros?')) {
       return;
@@ -337,7 +354,7 @@ export class ClinicaAvisosComponent {
 
   private loadPatients(): void {
     this.patientsLoading.set(true);
-    this.patientService.findPacientes('', 0, 100).pipe(
+    this.patientService.findPacientes('', 0, 2000).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: page => {

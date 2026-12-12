@@ -102,6 +102,7 @@ public class MedicationCatalogServiceImpl implements MedicationCatalogService {
             medication.setPrice(request.getPrice());
         }
         if (request.isStockProvided()) {
+            validateNonNegative(request.getStock(), "El stock no puede ser negativo");
             BigDecimal oldStock = medication.getStock();
             BigDecimal newStock = request.getStock();
             BigDecimal delta = newStock == null
@@ -142,14 +143,15 @@ public class MedicationCatalogServiceImpl implements MedicationCatalogService {
             }
             MedicationCatalogEntity medication = find(clinicId, item.medicationId());
             BigDecimal delta = item.qty().negate();
+            if (medication.getStock() != null && medication.getStock().compareTo(item.qty()) < 0) {
+                throw new IllegalArgumentException("No hay stock suficiente de " + medication.getName() + " (quedan "
+                        + medication.getStock().stripTrailingZeros().toPlainString() + ")");
+            }
             if (medication.getStock() != null) {
                 medication.setStock(medication.getStock().subtract(item.qty()));
             }
             recordMovement(medication, delta, "USE", patient);
-            if (medication.getStock() != null && medication.getStock().signum() < 0) {
-                warnings.add(medication.getName() + ": revisa el stock ("
-                        + medication.getStock().stripTrailingZeros().toPlainString() + ")");
-            } else if (medication.getStock() != null && medication.getMinStock() != null
+            if (medication.getStock() != null && medication.getMinStock() != null
                     && medication.getStock().compareTo(medication.getMinStock()) <= 0) {
                 warnings.add(medication.getName() + ": queda poco ("
                         + medication.getStock().stripTrailingZeros().toPlainString() + ")");

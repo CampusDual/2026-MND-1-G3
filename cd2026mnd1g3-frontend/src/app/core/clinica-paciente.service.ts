@@ -1,22 +1,19 @@
-import { HttpClient, HttpEvent, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AltaPacienteRequest,
-  AltaConsultaClinicaRequest,
   AltaPacienteResponse,
   EspecieMascota,
   PacienteClinica,
   PacientePage,
-  ConsultaClinica,
   PropietarioClinica,
   AlertaClinica,
   ClinicPatientCounts,
   PropietarioDirectory,
   ConsultaSoap,
   CreateConsultaSoapRequest,
-  Veterinarian,
-  HistorialAdjunto
+  Veterinarian
 } from './clinica-paciente.models';
 import { UpdatePatientRequest } from './clinica-paciente.models';
 
@@ -121,18 +118,6 @@ export class ClinicaPacienteService {
     return this.http.get<PacienteClinica>(`/api/clinica/pacientes/${id}`);
   }
 
-  findConsultas(patientId?: number): Observable<ConsultaClinica[]> {
-    let params = new HttpParams();
-    if (patientId !== undefined) params = params.set('patientId', patientId);
-    return this.http.get<ConsultaClinica[]>('/api/clinica/consultas', { params });
-  }
-
-  crearConsulta(request: AltaConsultaClinicaRequest): Observable<ConsultaClinica> {
-    return this.http.post<ConsultaClinica>(
-      '/api/clinica/consultas',
-      request);
-  }
-
   findSoapConsultations(patientId: number): Observable<ConsultaSoap[]> {
     return this.http.get<ConsultaSoap[]>(
       `/api/clinica/pacientes/${patientId}/consultas`
@@ -152,37 +137,6 @@ export class ClinicaPacienteService {
   deleteSoapConsultation(patientId: number, consultationId: number): Observable<void> {
     return this.http.delete<void>(
       `/api/clinica/pacientes/${patientId}/consultas/${consultationId}`
-    );
-  }
-
-  findHistoryAttachments(patientId: number): Observable<HistorialAdjunto[]> {
-    return this.http.get<HistorialAdjunto[]>(
-      `/api/clinica/pacientes/${patientId}/adjuntos`
-    );
-  }
-
-  uploadHistoryAttachment(
-    patientId: number, file: File, name: string
-  ): Observable<HttpEvent<HistorialAdjunto>> {
-    const body = new FormData();
-    body.append('file', file, file.name);
-    if (name.trim()) body.append('name', name.trim());
-    return this.http.post<HistorialAdjunto>(
-      `/api/clinica/pacientes/${patientId}/adjuntos`,
-      body,
-      { observe: 'events', reportProgress: true }
-    );
-  }
-
-  downloadHistoryAttachment(attachmentId: number): Observable<Blob> {
-    return this.http.get(`/api/clinica/adjuntos/${attachmentId}`, {
-      responseType: 'blob'
-    });
-  }
-
-  deleteHistoryAttachment(patientId: number, attachmentId: number): Observable<void> {
-    return this.http.delete<void>(
-      `/api/clinica/pacientes/${patientId}/adjuntos/${attachmentId}`
     );
   }
 

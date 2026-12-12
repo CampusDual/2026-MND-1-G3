@@ -26,8 +26,6 @@ public class DataInitializer implements CommandLineRunner {
     private final AlertaSistemaRepository alertaRepository;
     private final PropietarioClinicaRepository propietarioRepository;
     private final PacienteClinicaRepository pacienteRepository;
-    private final ConsultaClinicaRepository consultaRepository;
-    private final RecetaClinicaRepository recetaRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
@@ -41,8 +39,6 @@ public class DataInitializer implements CommandLineRunner {
                            AlertaSistemaRepository alertaRepository,
                            PropietarioClinicaRepository propietarioRepository,
                            PacienteClinicaRepository pacienteRepository,
-                           ConsultaClinicaRepository consultaRepository,
-                           RecetaClinicaRepository recetaRepository,
                            UserRepository userRepository,
                            RoleRepository roleRepository,
                            PasswordEncoder passwordEncoder) {
@@ -55,8 +51,6 @@ public class DataInitializer implements CommandLineRunner {
         this.alertaRepository = alertaRepository;
         this.propietarioRepository = propietarioRepository;
         this.pacienteRepository = pacienteRepository;
-        this.consultaRepository = consultaRepository;
-        this.recetaRepository = recetaRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
@@ -193,40 +187,6 @@ public class DataInitializer implements CommandLineRunner {
                 new SeedPet("Canela", EspecieMascota.PERRO, "Mestizo / Sin raza definida",
                         "941000024511006", SexoMascota.HEMBRA, EstadoEsterilizacion.SI,
                         14.5, LocalDate.of(2020, 9, 30), false, false, true));
-        seedConsultasEjemplo();
-    }
-
-    private void seedConsultasEjemplo() {
-        PacienteClinicaEntity toby = pacienteRepository.findAll().stream()
-                .filter(patient -> patient.getClinicaId().equals(1L)
-                        && patient.isActivo() && !patient.isDeleted()
-                        && "Toby".equalsIgnoreCase(patient.getNombre()))
-                .sorted((first, second) -> Boolean.compare(
-                        !"941000018876543".equals(second.getMicrochip()),
-                        !"941000018876543".equals(first.getMicrochip())))
-                .findFirst().orElse(null);
-        if (toby == null) return;
-        if (consultaRepository.findByClinicaIdOrderByFechaConsultaDesc(1L).stream()
-                .anyMatch(consulta -> consulta.getPaciente().getId().equals(toby.getId()))) {
-            return;
-        }
-        ConsultaClinicaEntity consulta = new ConsultaClinicaEntity();
-        consulta.setClinicaId(1L);
-        consulta.setPaciente(toby);
-        consulta.setPropietario(toby.getPropietario());
-        consulta.setFechaConsulta(LocalDateTime.now().minusDays(2));
-        consulta.setMotivo("Revisión preventiva");
-        consulta.setNotas("Consulta inicial de ejemplo vinculada a paciente clínico.");
-        consulta.setProximaVacuna(LocalDate.now().plusMonths(6));
-        ConsultaClinicaEntity saved = consultaRepository.save(consulta);
-
-        RecetaClinicaEntity receta = new RecetaClinicaEntity();
-        receta.setClinicaId(1L);
-        receta.setConsulta(saved);
-        receta.setPaciente(toby);
-        receta.setIndicaciones("Administrar según indicación veterinaria.");
-        receta.setFechaEmision(LocalDate.now());
-        recetaRepository.save(receta);
     }
 
     private void seedOwnerAndPets(String nombre, String apellidos, String dni,

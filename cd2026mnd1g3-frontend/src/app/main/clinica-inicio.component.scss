@@ -1,39 +1,16 @@
-:host { display: block; min-height: 100%; color: var(--text-primary); font-family: Inter, Arial, sans-serif; }
-.day-page { max-width: 1180px; margin: 0 auto; padding: 28px 32px 40px; }
-.day-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
-.eyebrow { color: var(--brand-primary); font-size: 10px; font-weight: 800; letter-spacing: 1.5px; }
-h1 { margin: 7px 0 5px; font-size: clamp(28px, 3vw, 36px); line-height: 1.4; }
-.day-header p { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.45; }
-.primary,.secondary,.complete,.no-show { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 7px 12px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 11px; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
-.primary { background: var(--brand-primary); color: var(--text-on-brand); }
-.primary:hover { filter: brightness(.95); }
-.secondary { border-color: var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
-.complete { background: var(--brand-soft-bg); color: var(--brand-primary); }
-.no-show { border-color: var(--danger-soft-bg); background: var(--danger-soft-bg); color: var(--danger-text); }
-button:disabled { opacity: .6; cursor: wait; }
-.appointment-queue { display: grid; gap: 10px; }
-.appointment-card { display: grid; grid-template-columns: 64px minmax(0,1fr) auto; align-items: start; gap: 14px; padding: 17px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
-.appointment-card.next { border: 2px solid #0d6e52; padding: 16px; }
-.appointment-card.in-progress { box-shadow: 0 0 0 3px #0d6e5214; }
-.appointment-card.closed { opacity: .65; }
-.time-block { padding-top: 2px; color: var(--brand-primary); font-size: 19px; font-variant-numeric: tabular-nums; font-weight: 800; line-height: 1.4; }
-.appointment-content { min-width: 0; }
-.next-label { display: inline-flex; margin-bottom: 5px; padding: 3px 8px; border-radius: var(--radius-pill); background: var(--brand-soft-bg); color: var(--brand-primary); font-size: 9px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
-.appointment-content h2 { margin: 0; font-size: 15px; line-height: 1.45; }
-.appointment-content h2.strikethrough { text-decoration: line-through; }
-.owner { margin: 3px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
-.clinical-alerts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.clinical-alerts span { padding: 4px 8px; border-radius: var(--radius-pill); background: var(--danger-soft-bg); color: var(--danger-text); font-size: 10px; font-weight: 700; line-height: 1.4; }
-.notes { margin: 7px 0 0; color: var(--text-secondary); font-size: 11px; line-height: 1.45; }
-.card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.status { display: inline-flex; padding: 5px 8px; border-radius: var(--radius-pill); background: var(--brand-soft-bg); color: var(--brand-primary); font-size: 10px; font-weight: 750; white-space: nowrap; }
-.status.COMPLETED { background: var(--success-soft-bg); color: var(--success-text); }
-.status.CANCELLED { background: var(--bg-subtle); color: var(--text-muted); text-decoration: line-through; }
-.status.NO_SHOW { background: var(--danger-soft-bg); color: var(--danger-text); }
-.status.EN_SALA,.status.EN_CONSULTA { background: var(--warning-soft-bg); color: var(--warning-soft-text); }
-.empty-state,.loading-state { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 260px; padding: 28px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); color: var(--text-muted); text-align: center; }
-.empty-state > svg { width: 34px; height: 34px; color: var(--brand-primary); }
-.empty-state strong { color: var(--text-primary); font-size: 16px; }
-.empty-state p { margin: 0; color: var(--danger-text); }
-.error-state { border-color: var(--danger-soft-bg); }
-@media (max-width: 700px) { .day-page { padding: 24px 14px 32px; }.day-header { align-items: flex-start; flex-direction: column; }.appointment-card { grid-template-columns: 52px minmax(0,1fr); gap: 10px; }.status { grid-column: 2; grid-row: 1; justify-self: start; }.appointment-content { grid-column: 1/-1; }.time-block { grid-column: 1/-1; } }
+:host { display: block; min-width: 0; color: var(--text-primary); }
+.home { max-width: 1180px; margin: auto; padding: 28px 32px 48px; }
+.eyebrow { color: var(--text-muted); font-size: 10px; font-weight: 750; letter-spacing: 1px; }
+h1 { margin: 5px 0; font-size: clamp(26px, 3vw, 36px); }
+h2 { margin: 0 0 6px; font-size: 18px; }
+p { margin: 4px 0; }
+a { color: var(--brand-primary); }
+.columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 18px; }
+.columns > section { display: grid; gap: 9px; }
+.panel { padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+.row { display: flex; align-items: center; gap: 12px; }
+.row span { flex: 1; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button, .primary { min-height: 36px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.primary { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--text-on-brand); text-decoration: none; }
+@media (max-width: 760px) { .home { padding: 20px 12px 32px; } .columns { grid-template-columns: minmax(0, 1fr); } }

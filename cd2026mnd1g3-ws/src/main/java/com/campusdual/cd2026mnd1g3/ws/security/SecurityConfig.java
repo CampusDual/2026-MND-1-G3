@@ -71,6 +71,8 @@ public class SecurityConfig {
                     .csrf(AbstractHttpConfigurer::disable)
                     .authorizeHttpRequests(auth -> auth
                             .requestMatchers("/error").permitAll()
+                            // El handshake es público; StompAuthChannelInterceptor autentica el CONNECT.
+                            .requestMatchers("/ws-vetcontrol").permitAll()
                             .anyRequest().authenticated())
                     .httpBasic(Customizer.withDefaults());
             return http.build();

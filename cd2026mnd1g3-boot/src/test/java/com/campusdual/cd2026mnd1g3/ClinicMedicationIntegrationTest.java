@@ -56,17 +56,18 @@ class ClinicMedicationIntegrationTest {
     }
 
     @Test
-    void usoPermiteStockNegativoYDeshacerRestauraElSaldo() {
-        long id = createWithStock("Gabapentina", BigDecimal.ZERO);
-        MedicationUsageResponseDto response = service.use(CLINIC_ID,
-                new MedicationUsageRequestDto(patientId, java.util.List.of(
-                        new MedicationUsageRequestDto.UsageItem(id, BigDecimal.ONE))));
-        assertEquals(-1, service.findAll(CLINIC_ID).getFirst().stock().compareTo(BigDecimal.ONE));
-        assertTrue(response.warnings().getFirst().contains("revisa el stock"));
+    void usoSinStockSeRechazaYDeshacerRestauraElSaldo() {
+        long id = createWithStock("Gabapentina", BigDecimal.ONE);
+        MedicationUsageRequestDto tooMuch = new MedicationUsageRequestDto(patientId, java.util.List.of(
+                new MedicationUsageRequestDto.UsageItem(id, new BigDecimal("2"))));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.use(CLINIC_ID, tooMuch));
+        service.use(CLINIC_ID, new MedicationUsageRequestDto(patientId, java.util.List.of(
+                new MedicationUsageRequestDto.UsageItem(id, BigDecimal.ONE))));
+        assertEquals(0, service.findAll(CLINIC_ID).getFirst().stock().compareTo(BigDecimal.ZERO));
         Long movementId = service.findMovements(CLINIC_ID, id, 8).getFirst().id();
         service.undoMovement(CLINIC_ID, movementId);
-        assertEquals(0, service.findAll(CLINIC_ID).getFirst().stock().compareTo(BigDecimal.ZERO));
-        assertTrue(service.findMovements(CLINIC_ID, id, 8).isEmpty());
+        assertEquals(0, service.findAll(CLINIC_ID).getFirst().stock().compareTo(BigDecimal.ONE));
     }
 
     @Test

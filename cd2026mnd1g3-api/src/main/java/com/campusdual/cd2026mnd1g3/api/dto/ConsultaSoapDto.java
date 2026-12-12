@@ -14,5 +14,6 @@ public record ConsultaSoapDto(
         String subjective,
         String objective,
         String analysis,
-        String plan
+        String plan,
+        boolean annulled
 ) {}

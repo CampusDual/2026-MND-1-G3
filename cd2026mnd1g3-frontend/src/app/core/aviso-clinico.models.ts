@@ -5,8 +5,7 @@ export type EstadoAvisoClinico =
   | 'CONTACTADO'
   | 'CITA_AGENDADA'
   | 'POSPUESTA'
-  | 'DESCARTADA'
-  | 'COMPLETADO';
+  | 'DESCARTADA';
 export type MotivoDescarteAviso =
   | 'YA_REALIZADO'
   | 'CAMBIO_CRITERIO'
@@ -20,10 +19,6 @@ export interface AvisoClinico {
   pacienteId: number;
   propietarioId: number;
   nombrePaciente: string;
-  alergias: boolean;
-  detalleAlergias?: string;
-  patologiaCronica: boolean;
-  detallePatologia?: string;
   nombrePropietario: string;
   telefonoPropietario?: string;
   emailPropietario?: string;
@@ -42,8 +37,6 @@ export interface AvisoClinico {
   activo: boolean;
   alertStatus: 'ACTIVE' | 'DISCARDED' | 'COMPLETED';
   discardReason?: string;
-  citaId?: number;
-  citaFechaHora?: string;
 }
 
 export interface AvisoPage {

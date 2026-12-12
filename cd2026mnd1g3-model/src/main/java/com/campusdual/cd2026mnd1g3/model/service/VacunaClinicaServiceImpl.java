@@ -112,7 +112,9 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
             java.time.LocalDate expiry, java.time.LocalDate nextDose, Long vetId,
             String notes, String status, String reason, Long medicationId,
             java.math.BigDecimal medicationQty, Long clinicId) {
-        if (date == null || expiry != null && expiry.isBefore(date)) {
+        if (date == null || date.isAfter(java.time.LocalDate.now())
+                || nextDose != null && !nextDose.isAfter(date)
+                || expiry != null && expiry.isBefore(date)) {
             throw new IllegalArgumentException("Revisa las fechas de la vacuna y del lote");
         }
         if ((medicationId == null) != (medicationQty == null)) {

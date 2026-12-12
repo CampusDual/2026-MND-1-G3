@@ -9,13 +9,19 @@ h2,p { margin: 0; } .agenda-header p { color: var(--text-muted); font-size: 12px
 .filters { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
 .filters button,.actions button,.empty button { min-height: 34px; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 11px; cursor: pointer; }
 .filters button.active { border-color: var(--brand-primary); background: var(--brand-soft-bg); color: var(--brand-primary); }
+.view-switch { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
+.view-switch button,.view-switch input { min-height: 34px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); font: inherit; font-size: 11px; }
+.view-switch button.active { border-color: var(--brand-primary); color: var(--brand-primary); }
+.day-view { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+.slot { display: grid; grid-template-columns: 54px minmax(0,1fr); gap: 8px; min-height: 40px; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
+.slot-item { display: block; width: 100%; margin-bottom: 4px; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--brand-soft-bg); text-align: left; font: inherit; cursor: pointer; }
+.form-warning { padding: 10px; border-radius: 8px; background: var(--warning-soft-bg); color: var(--warning-soft-text); font-size: 12px; }
 .appointment-list { display: grid; gap: 9px; }
 .appointment { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
 .date { display: grid; place-items: center; align-content: center; width: 44px; height: 48px; border-radius: 9px; background: var(--brand-soft-bg); color: var(--brand-primary); }
 .date strong { font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }.date span { font-size: 10px; text-transform: uppercase; }
 .appointment-copy { min-width: 0; }.appointment-copy h2 { font-size: 14px; line-height: 1.4; }.appointment-copy p,.appointment-copy small { display: block; margin-top: 3px; color: var(--text-muted); font-size: 11px; line-height: 1.45; }
-.clinical-alerts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }.clinical-alerts span { padding: 3px 7px; border-radius: var(--radius-pill); background: var(--danger-bg); color: var(--danger-text-on-fill); font-size: 10px; font-weight: 700; }
-.status { padding: 5px 8px; border-radius: var(--radius-pill); background: var(--brand-soft-bg); color: var(--brand-soft-text); font-size: 10px; font-weight: 700; white-space: nowrap; }.status.CANCELLED { background: var(--bg-subtle); color: var(--text-muted); }.status.COMPLETED { background: var(--warning-soft-bg); color: var(--warning-soft-text); }.status.NO_SHOW { background: var(--danger-soft-bg); color: var(--danger-text); }.status.EN_SALA,.status.EN_CONSULTA { background: var(--warning-soft-bg); color: var(--warning-soft-text); }
+.status { padding: 5px 8px; border-radius: var(--radius-pill); background: var(--brand-soft-bg); color: var(--brand-soft-text); font-size: 10px; font-weight: 700; white-space: nowrap; }.status.NO_SHOW { background: var(--danger-soft-bg); color: var(--danger-text); }.status.CANCELLED { background: var(--bg-subtle); color: var(--text-muted); }.status.COMPLETED { background: var(--warning-soft-bg); color: var(--warning-soft-text); }
 .actions { display: flex; justify-content: flex-end; gap: 5px; flex-wrap: wrap; grid-column: 2 / -1; }.actions .delete { color: var(--danger-text); }
 .empty,.loading { display: grid; place-items: center; gap: 9px; min-height: 180px; padding: 24px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); text-align: center; color: var(--text-muted); }.empty strong { color: var(--text-secondary); }.empty.error { color: var(--danger-text); }
 .loading i { display: block; width: min(100%, 400px); height: 16px; border-radius: 8px; background: var(--bg-subtle); }

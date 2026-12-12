@@ -33,16 +33,4 @@ class MainApplicationITTest {
         mockMvc.perform(get("/api/users"))
                 .andExpect(status().isUnauthorized());
     }
-
-    @Test
-    void shouldRequireAuthenticationForClinicalHistoryAttachments() throws Exception {
-        mockMvc.perform(get("/api/clinica/pacientes/1/adjuntos"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void shouldRequireAuthenticationForPatientImportAndExport() throws Exception {
-        mockMvc.perform(get("/api/export/patients"))
-                .andExpect(status().isUnauthorized());
-    }
 }

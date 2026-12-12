@@ -1,153 +1,101 @@
-import { CommonModule } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
-import { LucideCalendarDays } from '@lucide/angular';
+import { RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
+import { AuthService } from '../core/auth.service';
+import { AvisoClinicoService } from '../core/aviso-clinico.service';
+import { ClinicaCita } from '../core/clinica-agenda.models';
 import { ClinicaAgendaService } from '../core/clinica-agenda.service';
-import { ClinicaCita, ClinicaCitaRequest } from '../core/clinica-agenda.models';
 import { httpErrorMessage } from '../core/http-error-message';
+import { MedicationService } from '../core/medication.service';
 import { ToastService } from '../core/toast.service';
 
-/** Agenda operativa de la clínica limitada a las citas del día local actual. */
+/** Portada «Mi día»: siguiente paciente, cola de hoy y pendientes. */
 @Component({
   selector: 'app-clinica-inicio',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterLink, LucideCalendarDays],
+  imports: [DatePipe, RouterLink],
   templateUrl: './clinica-inicio.component.html',
   styleUrl: './clinica-inicio.component.scss'
 })
 export class ClinicaInicioComponent {
   private readonly agenda = inject(ClinicaAgendaService);
-  private readonly router = inject(Router);
+  private readonly notices = inject(AvisoClinicoService);
+  private readonly inventory = inject(MedicationService);
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly appointments = signal<ClinicaCita[]>([]);
-  readonly loading = signal(false);
+  private readonly appointments = signal<ClinicaCita[]>([]);
+  readonly loading = signal(true);
+  readonly busy = signal(false);
   readonly error = signal('');
-  readonly busyAppointmentId = signal<number | null>(null);
-  readonly today = this.localDate();
-  readonly activeAppointments = computed(() => this.appointments().filter(item =>
-    ['SCHEDULED', 'EN_SALA', 'EN_CONSULTA'].includes(item.status)));
-  readonly completedCount = computed(() =>
-    this.appointments().filter(item => item.status === 'COMPLETED').length);
-  readonly nextAppointmentId = computed(() => this.activeAppointments()[0]?.id ?? null);
+  readonly noticesToday = signal(0);
+  readonly lowStock = signal(0);
+
+  readonly queue = computed(() => this.ofDay(0).filter(item => item.status === 'SCHEDULED'));
+  readonly next = computed<ClinicaCita | undefined>(() => this.queue()[0]);
+  readonly tomorrow = computed(() => this.ofDay(1).filter(item => item.status === 'SCHEDULED'));
+  readonly greeting = `${this.dayPeriod()}, ${this.auth.user()?.username ?? ''}`;
 
   constructor() {
-    this.loadToday();
-    this.agenda.changes.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.loadToday());
+    this.load();
+    this.notices.countPendingToday().pipe(catchError(() => of(null)), takeUntilDestroyed(this.destroyRef))
+      .subscribe(result => this.noticesToday.set(result?.pendingToday ?? 0));
+    this.inventory.load().pipe(catchError(() => of([])), takeUntilDestroyed(this.destroyRef))
+      .subscribe(items => this.lowStock.set(items.filter(item => item.state === 'low' || item.state === 'out').length));
   }
 
-  openCreate(): void {
-    void this.router.navigate(['/clinica/agenda'], {
-      queryParams: { createFromDay: true, date: this.today }
+  load(): void {
+    this.error.set('');
+    this.agenda.find(this.localDate(0), this.localDate(1)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: appointments => {
+        this.appointments.set(appointments);
+        this.loading.set(false);
+      },
+      error: error => {
+        this.loading.set(false);
+        this.error.set(httpErrorMessage(error, 'No se pudo cargar la agenda de hoy.'));
+      }
     });
   }
 
-  retry(): void {
-    this.loadToday();
+  isPast(appointment: ClinicaCita): boolean {
+    return new Date(appointment.startsAt).getTime() < Date.now();
   }
 
-  changeStatus(appointment: ClinicaCita, status: ClinicaCitaRequest['status']): void {
-    if (this.busyAppointmentId() !== null) return;
-    this.busyAppointmentId.set(appointment.id);
-    this.agenda.changeStatus(appointment.id, status)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: updated => {
-          this.busyAppointmentId.set(null);
-          const synced = updated.avisoId != null;
-          if (status === 'COMPLETED') {
-            this.toast.success(synced
-              ? 'Cita completada y aviso sincronizado.'
-              : 'Cita completada.');
-          } else if (status === 'NO_SHOW') {
-            this.toast.success(synced
-              ? 'Cita marcada como No vino; aviso reactivado.'
-              : 'Cita marcada como No vino.');
-          } else {
-            this.toast.success(synced
-              ? 'Cita cancelada; aviso reactivado.'
-              : 'Cita cancelada.');
-          }
-        },
-        error: error => {
-          this.busyAppointmentId.set(null);
-          this.toast.error(httpErrorMessage(error, 'No se pudo actualizar la cita.'));
-        }
-      });
+  close(appointment: ClinicaCita, status: 'COMPLETED' | 'NO_SHOW'): void {
+    this.busy.set(true);
+    this.agenda.changeStatus(appointment.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.load();
+      },
+      error: error => {
+        this.busy.set(false);
+        this.toast.error(httpErrorMessage(error, 'No se pudo actualizar la cita.'));
+      }
+    });
   }
 
-  summary(): string {
-    const activeCount = this.activeAppointments().length;
-    const completed = this.completedCount();
-    const planned = `${activeCount} ${activeCount === 1 ? 'cita programada' : 'citas programadas'} hoy`;
-    if (activeCount === 0 && completed === 0) return 'No hay citas programadas hoy.';
-    if (activeCount === 0) return `Sin citas pendientes para hoy · ${this.completedLabel(completed)}`;
-    return completed > 0 ? `${planned} · ${this.completedLabel(completed)}` : planned;
+  private ofDay(offset: number): ClinicaCita[] {
+    const day = this.localDate(offset);
+    return this.appointments()
+      .filter(item => item.startsAt.startsWith(day))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }
 
-  time(startsAt: string): string {
-    return startsAt.slice(11, 16);
-  }
-
-  isNext(appointment: ClinicaCita): boolean {
-    return appointment.id === this.nextAppointmentId();
-  }
-
-  isInProgress(appointment: ClinicaCita): boolean {
-    if (appointment.status === 'EN_SALA' || appointment.status === 'EN_CONSULTA') return true;
-    if (appointment.status !== 'SCHEDULED') return false;
-    const now = this.localDateTime();
-    return appointment.startsAt <= now && Boolean(appointment.endsAt && appointment.endsAt >= now);
-  }
-
-  statusLabel(status: ClinicaCita['status']): string {
-    const labels: Record<ClinicaCita['status'], string> = {
-      SCHEDULED: 'Programada',
-      EN_SALA: 'En sala',
-      EN_CONSULTA: 'En consulta',
-      COMPLETED: 'Completada',
-      CANCELLED: 'Cancelada',
-      NO_SHOW: 'No vino'
-    };
-    return labels[status];
-  }
-
-  private loadToday(): void {
-    this.loading.set(true);
-    this.error.set('');
-    this.agenda.find(this.today, this.today)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: appointments => {
-          this.appointments.set(appointments
-            .filter(appointment => this.localDatePart(appointment.startsAt) === this.today)
-            .sort((left, right) => left.startsAt.localeCompare(right.startsAt)));
-          this.loading.set(false);
-        },
-        error: error => {
-          this.loading.set(false);
-          this.error.set(httpErrorMessage(error, 'No se pudieron cargar las citas de hoy.'));
-          this.toast.error(this.error());
-        }
-      });
-  }
-
-  private completedLabel(count: number): string {
-    return `${count} ${count === 1 ? 'completada' : 'completadas'}`;
-  }
-
-  private localDatePart(value: string): string {
-    return value.slice(0, 10);
-  }
-
-  private localDate(date = new Date()): string {
+  /** Fecha local en formato yyyy-MM-dd (toISOString daría la fecha UTC). */
+  private localDate(offset: number): string {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 
-  private localDateTime(date = new Date()): string {
-    return `${this.localDate(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  private dayPeriod(): string {
+    const hour = new Date().getHours();
+    return hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
   }
 }

@@ -64,36 +64,4 @@ public class ClinicaConsultaController {
         return ResponseEntity.ok(service.findActiveVeterinarians(
                 tenantContext.getClinicaId(), currentUsername));
     }
-
-    @GetMapping("/consultas")
-    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
-    public ResponseEntity<List<ConsultaClinicaDto>> findConsultas(
-            @RequestParam(required = false) Long patientId) {
-        Long clinicId = tenantContext.getClinicaId();
-        return ResponseEntity.ok(patientId == null
-                ? service.findConsultas(clinicId)
-                : service.findConsultas(clinicId, patientId));
-    }
-
-    @PostMapping("/consultas")
-    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
-    public ResponseEntity<ConsultaClinicaDto> crearConsulta(
-            @Valid @RequestBody AltaConsultaClinicaRequestDto request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.crearConsulta(tenantContext.getClinicaId(), request));
-    }
-
-    @GetMapping("/recetas")
-    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
-    public ResponseEntity<List<RecetaClinicaDto>> findRecetas() {
-        return ResponseEntity.ok(service.findRecetas(tenantContext.getClinicaId()));
-    }
-
-    @PostMapping("/recetas")
-    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
-    public ResponseEntity<RecetaClinicaDto> crearReceta(
-            @Valid @RequestBody AltaRecetaClinicaRequestDto request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.crearReceta(tenantContext.getClinicaId(), request));
-    }
 }

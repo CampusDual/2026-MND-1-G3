@@ -105,11 +105,11 @@ class ClinicaWorkflowIntegrationTest {
 
         CitaClinicaDto appointment = appointmentService.create(CLINIC_ID,
                 new CitaClinicaRequestDto(patientId, "Revisión", LocalDateTime.now().plusDays(1),
-                        null, "Primera visita", "SCHEDULED"));
+                        null, "Primera visita", "SCHEDULED", null));
         CitaClinicaDto updatedAppointment = appointmentService.update(
                 CLINIC_ID, appointment.id(),
                 new CitaClinicaRequestDto(patientId, "Revisión anual",
-                        LocalDateTime.now().plusDays(3), null, "Actualizada", "SCHEDULED"));
+                        LocalDateTime.now().plusDays(3), null, "Actualizada", "SCHEDULED", null));
         assertEquals("Revisión anual", updatedAppointment.title());
         appointmentService.changeStatus(CLINIC_ID, appointment.id(), "CANCELLED");
         appointmentService.delete(CLINIC_ID, appointment.id());

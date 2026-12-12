@@ -1,0 +1,25 @@
+<form (submit)="upload($event, file, name)">
+  <label>Archivo (imagen o PDF, máx. 10 MB)
+    <input #file type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
+  </label>
+  <label>Descripción (opcional)
+    <input #name type="text" maxlength="120" placeholder="Ej. Rx cadera lateral">
+  </label>
+  <button type="submit" [disabled]="uploading()">{{ uploading() ? 'Subiendo…' : 'Adjuntar' }}</button>
+</form>
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+<ul>
+  @for (item of attachments(); track item.id) {
+    <li>
+      <strong>{{ item.name }}</strong>
+      <button type="button" (click)="remove(item)">Quitar</button>
+      <small>{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }} · {{ (item.size / 1024).toFixed(0) }} KB</small>
+      @if (urls()[item.id]; as url) {
+        @if (item.mime.startsWith('image/')) { <img [src]="url" [alt]="item.name"> }
+        <a [href]="url" target="_blank" rel="noopener">Abrir archivo</a>
+      }
+    </li>
+  } @empty {
+    <li>Sin archivos todavía.</li>
+  }
+</ul>

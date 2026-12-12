@@ -61,7 +61,7 @@ export class ClinicaPacienteAltaComponent {
     nombre: ['', [Validators.required, Validators.maxLength(120)]],
     apellidos: ['', [Validators.required, Validators.maxLength(120)]],
     dniNif: ['', Validators.maxLength(20)],
-    telefono: ['', [Validators.required, Validators.pattern(/^\+?[0-9]{9,15}$/)]],
+    telefono: ['', [Validators.required, Validators.pattern(/^\+[1-9][0-9]{7,14}$/)]],
     email: ['', [Validators.email, Validators.maxLength(160)]]
   });
 
@@ -79,25 +79,13 @@ export class ClinicaPacienteAltaComponent {
     esterilizado: this.fb.control<'SI' | 'NO' | 'DESCONOCIDO'>('DESCONOCIDO'),
     pesoInicial: this.fb.control<number | null>(null),
     alergias: false,
-    detalleAlergias: ['', Validators.maxLength(255)],
     manejoNervioso: false,
     patologiaCronica: false,
-    detallePatologia: ['', Validators.maxLength(255)],
     notaBanderas: ['', Validators.maxLength(500)]
   });
 
   constructor() {
     this.loadBreeds('PERRO');
-    this.patientForm.controls.alergias.valueChanges.pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe(hasAllergies => {
-      if (!hasAllergies) this.patientForm.controls.detalleAlergias.setValue('');
-    });
-    this.patientForm.controls.patologiaCronica.valueChanges.pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe(hasChronicPathology => {
-      if (!hasChronicPathology) this.patientForm.controls.detallePatologia.setValue('');
-    });
     this.searchForm.valueChanges.pipe(
       debounceTime(250),
       distinctUntilChanged(),
@@ -114,7 +102,7 @@ export class ClinicaPacienteAltaComponent {
         return this.service.buscarPropietarios(term).pipe(
           catchError(error => {
             this.ownerSearchLoading.set(false);
-            this.error.set(httpErrorMessage(error, 'No se pudo buscar el propietario.'));
+            this.error.set(httpErrorMessage(error, 'No se pudo buscar el tutor.'));
             return of([]);
           })
         );
@@ -129,7 +117,7 @@ export class ClinicaPacienteAltaComponent {
       error: error => {
         this.ownerSearchLoading.set(false);
         this.ownerDropdownOpen.set(true);
-        this.error.set(httpErrorMessage(error, 'No se pudo buscar el propietario.'));
+        this.error.set(httpErrorMessage(error, 'No se pudo buscar el tutor.'));
       }
     });
 
@@ -149,7 +137,7 @@ export class ClinicaPacienteAltaComponent {
         }
         return this.service.buscarDuplicado(owner.telefono, owner.dniNif).pipe(
           catchError(error => {
-            this.error.set(httpErrorMessage(error, 'No se pudo comprobar si ya existe el propietario.'));
+            this.error.set(httpErrorMessage(error, 'No se pudo comprobar si ya existe el tutor.'));
             return EMPTY;
           })
         );
@@ -184,7 +172,7 @@ export class ClinicaPacienteAltaComponent {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: pets => this.ownerPets.set(pets),
-      error: error => this.error.set(httpErrorMessage(error, 'No se pudieron cargar las mascotas del propietario.'))
+      error: error => this.error.set(httpErrorMessage(error, 'No se pudieron cargar las mascotas del tutor.'))
     });
   }
 
@@ -247,12 +235,8 @@ export class ClinicaPacienteAltaComponent {
       esterilizado: patient.esterilizado,
       pesoInicial: patient.pesoInicial ?? undefined,
       alergias: patient.alergias,
-      detalleAlergias: patient.alergias
-        ? patient.detalleAlergias.trim() || undefined : undefined,
       manejoNervioso: patient.manejoNervioso,
       patologiaCronica: patient.patologiaCronica,
-      detallePatologia: patient.patologiaCronica
-        ? patient.detallePatologia.trim() || undefined : undefined,
       notaBanderas: patient.notaBanderas || undefined
     };
 
@@ -279,7 +263,7 @@ export class ClinicaPacienteAltaComponent {
   fieldError(control: AbstractControl): string {
     if (!control.touched || !control.errors) return '';
     if (control.errors['required']) return 'Este campo es obligatorio.';
-    if (control.errors['pattern']) return 'Usa entre 9 y 15 dígitos, con prefijo + opcional.';
+    if (control.errors['pattern']) return 'Usa el formato internacional, por ejemplo +34600123456.';
     if (control.errors['email']) return 'Introduce un email válido.';
     if (control.errors['maxlength']) return 'Se ha superado la longitud máxima.';
     return 'Revisa el valor introducido.';
@@ -293,10 +277,9 @@ export class ClinicaPacienteAltaComponent {
       return;
     }
     const match = this.ownerPets().some(pet =>
-      pet.nombre.toLowerCase() === patient.nombre.toLowerCase()
-      && pet.especie === patient.especie);
+      pet.nombre.toLowerCase() === patient.nombre.toLowerCase());
     this.duplicatePetWarning.set(match
-      ? 'Ya existe una mascota con el mismo nombre y especie para este propietario.'
+      ? 'Ese tutor ya tiene una mascota con ese nombre.'
       : '');
   }
 
@@ -323,7 +306,7 @@ export class ClinicaPacienteAltaComponent {
     this.duplicatePetWarning.set('');
     this.ownerDropdownOpen.set(false);
     this.existingOwnerMode.set(true);
-    if (owner) this.success.set('Mascota guardada. El propietario permanece seleccionado.');
+    if (owner) this.success.set('Mascota guardada. El tutor permanece seleccionado.');
     this.dirty.set(false);
   }
 
@@ -342,10 +325,8 @@ export class ClinicaPacienteAltaComponent {
       esterilizado: 'DESCONOCIDO',
       pesoInicial: null,
       alergias: false,
-      detalleAlergias: '',
       manejoNervioso: false,
       patologiaCronica: false,
-      detallePatologia: '',
       notaBanderas: ''
     }, { emitEvent: false });
     this.loadBreeds('PERRO');

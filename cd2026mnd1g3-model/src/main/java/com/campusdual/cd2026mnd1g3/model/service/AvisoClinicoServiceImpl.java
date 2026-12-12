@@ -14,7 +14,6 @@ import com.campusdual.cd2026mnd1g3.model.entity.AvisoClinicoEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
 import com.campusdual.cd2026mnd1g3.model.repository.AvisoClinicoRepository;
-import com.campusdual.cd2026mnd1g3.model.repository.CitaClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,14 +31,11 @@ import java.util.List;
 public class AvisoClinicoServiceImpl implements AvisoClinicoService {
     private final AvisoClinicoRepository avisoRepository;
     private final PacienteClinicaRepository pacienteRepository;
-    private final CitaClinicaRepository citaRepository;
 
     public AvisoClinicoServiceImpl(AvisoClinicoRepository avisoRepository,
-                                   PacienteClinicaRepository pacienteRepository,
-                                   CitaClinicaRepository citaRepository) {
+                                   PacienteClinicaRepository pacienteRepository) {
         this.avisoRepository = avisoRepository;
         this.pacienteRepository = pacienteRepository;
-        this.citaRepository = citaRepository;
     }
 
     @Override
@@ -91,6 +87,10 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
         PacienteClinicaEntity paciente = pacienteRepository
                 .findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(request.pacienteId(), clinicaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Paciente", request.pacienteId()));
+        if (request.fechaObjetivo().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha del aviso no puede ser pasada");
+        }
+        validatePeriod(request);
         AvisoClinicoEntity aviso = new AvisoClinicoEntity();
         aviso.setClinicaId(clinicaId);
         aviso.setPaciente(paciente);
@@ -117,6 +117,7 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
                 .findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(
                         request.pacienteId(), clinicaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Paciente", request.pacienteId()));
+        validatePeriod(request);
         AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
         aviso.setPaciente(paciente);
         aviso.setPropietario(paciente.getPropietario());
@@ -132,6 +133,13 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
         applyAlertStatus(aviso, status, request.discardReason());
         aviso.setFechaActualizacion(LocalDateTime.now());
         return toDto(avisoRepository.save(aviso));
+    }
+
+    private void validatePeriod(AvisoClinicoRequestDto request) {
+        if (request.fechaInicio() != null && request.fechaFin() != null
+                && request.fechaFin().isBefore(request.fechaInicio())) {
+            throw new IllegalArgumentException("La fecha de fin no puede ser anterior a la de inicio");
+        }
     }
 
     @Override
@@ -232,14 +240,9 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
     private AvisoClinicoDto toDto(AvisoClinicoEntity aviso) {
         PacienteClinicaEntity paciente = aviso.getPaciente();
         var owner = paciente.getPropietario();
-        var cita = citaRepository.findCurrentByNoticeId(
-                aviso.getId(), List.of("CANCELLED", "NO_SHOW"), PageRequest.of(0, 1))
-                .stream().findFirst().orElse(null);
         return new AvisoClinicoDto(
                 aviso.getId(), aviso.getClinicaId(), paciente.getId(), owner.getId(),
                 paciente.getNombre(),
-                paciente.isAlergias(), paciente.getDetalleAlergias(),
-                paciente.isPatologiaCronica(), paciente.getDetallePatologia(),
                 owner.getNombre() + " " + owner.getApellidos(),
                 owner.getTelefono(), owner.getEmail(),
                 aviso.getCategoria(), aviso.getTitulo(), aviso.getDetalleClinico(),
@@ -249,9 +252,7 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
                 aviso.getMotivoDescarte(), aviso.isActivo(),
                 ClinicAlertStatus.valueOf(aviso.getAlertStatus()),
                 aviso.getDiscardReason(), aviso.getDiscardedAt(),
-                aviso.getVaccine() == null ? null : aviso.getVaccine().getId(),
-                cita == null ? null : cita.getId(),
-                cita == null ? null : cita.getStartsAt());
+                aviso.getVaccine() == null ? null : aviso.getVaccine().getId());
     }
 
     private void applyAlertStatus(

@@ -1,70 +1,61 @@
-<main class="day-page">
-  <header class="day-header">
-    <div>
-      <span class="eyebrow">VETCONTROL · CLÍNICA</span>
-      <h1>Mi día</h1>
-      <p>{{ summary() }}</p>
-    </div>
-    <button class="primary" type="button" (click)="openCreate()">+ Nueva cita</button>
+<main class="home">
+  <header>
+    <span class="eyebrow">MI DÍA</span>
+    <h1>{{ greeting }}</h1>
+    <p>{{ queue().length === 0 ? 'Nadie por atender' : queue().length + ' por atender' }}</p>
   </header>
-
-  @if (loading()) {
-    <section class="loading-state" role="status">Cargando las citas de hoy…</section>
-  } @else if (error()) {
-    <section class="empty-state error-state" role="alert">
-      <p>{{ error() }}</p>
-      <button class="secondary" type="button" (click)="retry()">Reintentar</button>
-    </section>
-  } @else if (appointments().length === 0) {
-    <section class="empty-state">
-      <svg lucideCalendarDays aria-hidden="true" [strokeWidth]="1.75"></svg>
-      <strong>No hay citas para hoy.</strong>
-      <button class="primary" type="button" (click)="openCreate()">+ Nueva cita</button>
-    </section>
-  } @else {
-    <section class="appointment-queue" aria-label="Citas de hoy">
-      @for (appointment of appointments(); track appointment.id) {
-        <article class="appointment-card" [class.next]="isNext(appointment)"
-          [class.in-progress]="isNext(appointment) && isInProgress(appointment)"
-          [class.closed]="appointment.status === 'COMPLETED' || appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW'">
-          <div class="time-block">{{ time(appointment.startsAt) }}</div>
-          <div class="appointment-content">
-            @if (isNext(appointment)) {
-              <span class="next-label">{{ isInProgress(appointment) ? 'En curso' : 'Siguiente' }}</span>
+  <div class="columns">
+    <section aria-label="Pacientes de hoy">
+      @if (loading()) {
+        <p role="status">Cargando…</p>
+      } @else if (error()) {
+        <div class="panel" role="alert"><p>{{ error() }}</p><button type="button" (click)="load()">Reintentar</button></div>
+      } @else {
+        @if (next(); as current) {
+        <article class="panel current">
+          <small>Siguiente · {{ current.startsAt | date:'HH:mm' }}</small>
+          <h2><a [routerLink]="['/clinica/pacientes', current.patientId]">{{ current.patientName }}</a></h2>
+          <p>{{ current.title }}</p>
+          <div class="actions">
+            <a class="primary" [routerLink]="['/clinica/pacientes', current.patientId]">Abrir ficha</a>
+            <button type="button" [disabled]="busy()" (click)="close(current, 'COMPLETED')">Completar</button>
+            @if (isPast(current)) {
+              <button type="button" [disabled]="busy()" (click)="close(current, 'NO_SHOW')">No vino</button>
             }
-            <h2 [class.strikethrough]="appointment.status === 'CANCELLED'">
-              {{ appointment.title }} - {{ appointment.patientName }}
-            </h2>
-            <p class="owner">{{ appointment.ownerName }}</p>
-            @if (appointment.alergias || appointment.manejoNervioso || appointment.patologiaCronica) {
-              <div class="clinical-alerts" aria-label="Alertas clínicas">
-                @if (appointment.alergias) {
-                  <span>Alergia: {{ appointment.detalleAlergias || 'sin especificar' }}</span>
-                }
-                @if (appointment.manejoNervioso) {
-                  <span>Manejo nervioso</span>
-                }
-                @if (appointment.patologiaCronica) {
-                  <span>Patología crónica: {{ appointment.detallePatologia || 'sin especificar' }}</span>
-                }
-              </div>
-            }
-            @if (appointment.notes) { <p class="notes">{{ appointment.notes }}</p> }
-            <div class="card-actions">
-              <a class="secondary" [routerLink]="['/clinica/pacientes', appointment.patientId]">Abrir ficha</a>
-              @if (appointment.status === 'SCHEDULED' || appointment.status === 'EN_SALA' || appointment.status === 'EN_CONSULTA') {
-                <button class="complete" type="button" [disabled]="busyAppointmentId() !== null"
-                  (click)="changeStatus(appointment, 'COMPLETED')">Completar</button>
-                <button class="secondary" type="button" [disabled]="busyAppointmentId() !== null"
-                  (click)="changeStatus(appointment, 'CANCELLED')">Cancelar</button>
-                <button class="no-show" type="button" [disabled]="busyAppointmentId() !== null"
-                  (click)="changeStatus(appointment, 'NO_SHOW')">No vino</button>
-              }
-            </div>
           </div>
-          <span [class]="'status ' + appointment.status">{{ statusLabel(appointment.status) }}</span>
         </article>
+        @for (item of queue().slice(1); track item.id) {
+          <article class="panel row">
+            <strong>{{ item.startsAt | date:'HH:mm' }}</strong>
+            <span><a [routerLink]="['/clinica/pacientes', item.patientId]">{{ item.patientName }}</a> · {{ item.title }}</span>
+            @if (isPast(item)) {
+              <button type="button" [disabled]="busy()" (click)="close(item, 'NO_SHOW')">No vino</button>
+            }
+          </article>
+        }
+      } @else {
+        <div class="panel">
+          <p>No queda nadie por atender.</p>
+          @if (tomorrow().length) {
+            <h2>Mañana · {{ tomorrow().length }} {{ tomorrow().length === 1 ? 'cita' : 'citas' }}</h2>
+            @for (item of tomorrow().slice(0, 5); track item.id) {
+              <p>{{ item.startsAt | date:'HH:mm' }} · {{ item.patientName }} · {{ item.title }}</p>
+            }
+          }
+          <a routerLink="/clinica/agenda">Ver la agenda</a>
+        </div>
+        }
       }
     </section>
-  }
+    <aside class="panel" aria-label="Pendientes">
+      <h2>Pendientes</h2>
+      @if (noticesToday() > 0) {
+        <p><a routerLink="/clinica/avisos">Llamar: {{ noticesToday() }} {{ noticesToday() === 1 ? 'aviso' : 'avisos' }} de hoy</a></p>
+      }
+      @if (lowStock() > 0) {
+        <p><a routerLink="/clinica/inventario">Pedir {{ lowStock() }} {{ lowStock() === 1 ? 'medicamento' : 'medicamentos' }} (stock bajo)</a></p>
+      }
+      @if (noticesToday() === 0 && lowStock() === 0) { <p>Nada pendiente.</p> }
+    </aside>
+  </div>
 </main>

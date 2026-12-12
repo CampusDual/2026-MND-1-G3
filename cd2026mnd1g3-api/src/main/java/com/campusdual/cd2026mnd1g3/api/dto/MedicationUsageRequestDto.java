@@ -12,5 +12,6 @@ public record MedicationUsageRequestDto(
         @NotEmpty List<@Valid UsageItem> items) {
     public record UsageItem(
             @NotNull Long medicationId,
-            @NotNull @DecimalMin("0.01") BigDecimal qty) {}
+            @NotNull @DecimalMin("0.01")
+            @jakarta.validation.constraints.Digits(integer = 6, fraction = 2, message = "Cantidad demasiado grande") BigDecimal qty) {}
 }

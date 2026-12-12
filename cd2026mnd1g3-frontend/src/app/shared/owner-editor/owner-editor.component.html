@@ -1,0 +1,18 @@
+<button type="button" class="link" (click)="edit()">Editar tutor</button>
+@if (open()) {
+  <div class="backdrop">
+    <form [formGroup]="form" (ngSubmit)="save()" role="dialog" aria-modal="true" aria-label="Editar tutor">
+      <h2>Editar tutor</h2>
+      <label>Nombre<input formControlName="nombre" maxlength="120"></label>
+      <label>Apellidos<input formControlName="apellidos" maxlength="120"></label>
+      <label>Teléfono<input formControlName="telefono" type="tel"></label>
+      <label>DNI/NIF<input formControlName="dniNif" maxlength="20"></label>
+      <label>Email<input formControlName="email" type="email" maxlength="160"></label>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <div class="actions">
+        <button type="button" [disabled]="saving()" (click)="open.set(false)">Cancelar</button>
+        <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  </div>
+}

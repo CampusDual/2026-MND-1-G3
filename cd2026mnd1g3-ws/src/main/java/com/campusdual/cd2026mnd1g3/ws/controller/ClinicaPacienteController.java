@@ -139,6 +139,14 @@ public class ClinicaPacienteController {
                 tenantContext.getClinicaId(), especie));
     }
 
+    @PutMapping("/propietarios/{propietarioId}")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<com.campusdual.cd2026mnd1g3.api.dto.PropietarioClinicaDto> updateOwner(
+            @PathVariable Long propietarioId,
+            @Valid @RequestBody com.campusdual.cd2026mnd1g3.api.dto.AltaPropietarioRequestDto request) {
+        return ResponseEntity.ok(service.updateOwner(tenantContext.getClinicaId(), propietarioId, request));
+    }
+
     @PostMapping("/alta")
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<AltaPacienteResponseDto> alta(

@@ -20,7 +20,6 @@ public interface ConsultaSoapRepository extends Repository<ConsultaSoapEntity, L
             where consultation.patient.clinicaId = :clinicId
               and consultation.patient.id = :patientId
               and consultation.patient.deleted = false
-              and consultation.deleted = false
             order by consultation.consultationDate desc, consultation.id desc
             """)
     List<ConsultaSoapEntity> findPatientConsultations(

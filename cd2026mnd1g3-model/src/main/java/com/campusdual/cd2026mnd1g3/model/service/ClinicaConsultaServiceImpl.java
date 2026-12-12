@@ -17,19 +17,13 @@ import java.util.Comparator;
 @Service
 @Transactional
 public class ClinicaConsultaServiceImpl implements ClinicaConsultaService {
-    private final ConsultaClinicaRepository consultaRepository;
-    private final RecetaClinicaRepository recetaRepository;
     private final PacienteClinicaRepository pacienteRepository;
     private final ConsultaSoapRepository soapRepository;
     private final UserRepository userRepository;
 
-    public ClinicaConsultaServiceImpl(ConsultaClinicaRepository consultaRepository,
-                                      RecetaClinicaRepository recetaRepository,
-                                      PacienteClinicaRepository pacienteRepository,
+    public ClinicaConsultaServiceImpl(PacienteClinicaRepository pacienteRepository,
                                       ConsultaSoapRepository soapRepository,
                                       UserRepository userRepository) {
-        this.consultaRepository = consultaRepository;
-        this.recetaRepository = recetaRepository;
         this.pacienteRepository = pacienteRepository;
         this.soapRepository = soapRepository;
         this.userRepository = userRepository;
@@ -83,6 +77,7 @@ public class ClinicaConsultaServiceImpl implements ClinicaConsultaService {
         consultation.setAnalysis(trimToNull(request.analysis()));
         consultation.setPlan(trimToNull(request.plan()));
 
+        consultation.setPreviousWeight(patient.getPesoInicial());
         if (request.weightKg() != null) {
             patient.setPesoInicial(request.weightKg().doubleValue());
             patient.setUnidadPeso("kg");
@@ -108,9 +103,9 @@ public class ClinicaConsultaServiceImpl implements ClinicaConsultaService {
         if (consultationHadWeight) {
             List<BigDecimal> activeWeights =
                     soapRepository.findActiveWeights(clinicId, patientId);
-            // Sin snapshots activos se limpia el peso para no conservar la medición eliminada.
+            // Sin otras mediciones se recupera el peso que había antes de la consulta.
             patient.setPesoInicial(activeWeights.isEmpty()
-                    ? null : activeWeights.getFirst().doubleValue());
+                    ? consultation.getPreviousWeight() : Double.valueOf(activeWeights.getFirst().doubleValue()));
             if (!activeWeights.isEmpty()) {
                 patient.setUnidadPeso("kg");
             }
@@ -136,93 +131,6 @@ public class ClinicaConsultaServiceImpl implements ClinicaConsultaService {
                                 ? user.getUsername()
                                 : user.getName().trim()))
                 .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ConsultaClinicaDto> findConsultas(Long clinicaId) {
-        return consultaRepository.findVisibleByClinicOrderByFechaConsultaDesc(clinicaId).stream()
-                .map(this::toDto)
-                .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ConsultaClinicaDto> findConsultas(Long clinicId, Long patientId) {
-        return consultaRepository.findVisibleByClinicAndPatientOrderByFechaConsultaDesc(
-                        clinicId, patientId)
-                .stream().map(this::toDto).toList();
-    }
-
-    @Override
-    public ConsultaClinicaDto crearConsulta(Long clinicaId, AltaConsultaClinicaRequestDto request) {
-        PacienteClinicaEntity paciente = pacienteRepository
-                .findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(request.pacienteId(), clinicaId)
-                .orElseThrow(() -> new AccessDeniedException(
-                        "El paciente no pertenece a la clinica"));
-        ConsultaClinicaEntity consulta = new ConsultaClinicaEntity();
-        consulta.setClinicaId(clinicaId);
-        consulta.setPaciente(paciente);
-        consulta.setPropietario(paciente.getPropietario());
-        consulta.setFechaConsulta(request.fechaConsulta());
-        consulta.setMotivo(request.motivo());
-        consulta.setNotas(request.notas());
-        consulta.setProximaVacuna(request.proximaVacuna());
-        consulta.setSubjective(request.subjective());
-        consulta.setObjective(request.objective());
-        consulta.setAssessment(request.assessment());
-        consulta.setTreatmentPlan(request.treatmentPlan());
-        consulta.setVeterinarianName(request.veterinarianName());
-        return toDto(consultaRepository.save(consulta));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<RecetaClinicaDto> findRecetas(Long clinicaId) {
-        return recetaRepository.findByClinicaIdOrderByFechaEmisionDesc(clinicaId).stream()
-                .map(this::toDto)
-                .toList();
-    }
-
-    @Override
-    public RecetaClinicaDto crearReceta(Long clinicaId, AltaRecetaClinicaRequestDto request) {
-        PacienteClinicaEntity paciente = pacienteRepository
-                .findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(request.pacienteId(), clinicaId)
-                .orElseThrow(() -> new AccessDeniedException(
-                        "El paciente no pertenece a la clinica"));
-        ConsultaClinicaEntity consulta = consultaRepository
-                .findByIdAndClinicaId(request.consultaId(), clinicaId)
-                .orElseThrow(() -> new ResourceNotFoundException("Consulta", request.consultaId()));
-        if (!consulta.getPaciente().getId().equals(paciente.getId())) {
-            throw new IllegalArgumentException(
-                    "La receta debe pertenecer al paciente de la consulta");
-        }
-        RecetaClinicaEntity receta = new RecetaClinicaEntity();
-        receta.setClinicaId(clinicaId);
-        receta.setConsulta(consulta);
-        receta.setPaciente(paciente);
-        receta.setMedicamentoId(request.medicamentoId());
-        receta.setLoteStockId(request.loteStockId());
-        receta.setIndicaciones(request.indicaciones());
-        receta.setFechaEmision(request.fechaEmision());
-        return toDto(recetaRepository.save(receta));
-    }
-
-    private ConsultaClinicaDto toDto(ConsultaClinicaEntity consulta) {
-        PacienteClinicaEntity paciente = consulta.getPaciente();
-        PropietarioClinicaEntity owner = consulta.getPropietario();
-        return new ConsultaClinicaDto(
-                consulta.getId(), consulta.getClinicaId(), paciente.getId(),
-                paciente.getNombre(), paciente.getEspecie().name(),
-                paciente.getRaza(), paciente.getMicrochip(),
-                paciente.isAlergias(), paciente.getDetalleAlergias(),
-                paciente.isPatologiaCronica(), paciente.getDetallePatologia(),
-                owner.getId(), owner.getNombre(), owner.getApellidos(),
-                consulta.getFechaConsulta(), consulta.getMotivo(),
-                consulta.getNotas(), consulta.getProximaVacuna(),
-                consulta.getSubjective(), consulta.getObjective(),
-                consulta.getAssessment(), consulta.getTreatmentPlan(),
-                consulta.getVeterinarianName());
     }
 
     private PacienteClinicaEntity requireClinicPatient(Long clinicId, Long patientId) {
@@ -262,14 +170,8 @@ public class ClinicaConsultaServiceImpl implements ClinicaConsultaService {
                 consultation.getSubjective(),
                 consultation.getObjective(),
                 consultation.getAnalysis(),
-                consultation.getPlan());
+                consultation.getPlan(),
+                consultation.isDeleted());
     }
 
-    private RecetaClinicaDto toDto(RecetaClinicaEntity receta) {
-        return new RecetaClinicaDto(
-                receta.getId(), receta.getClinicaId(), receta.getConsulta().getId(),
-                receta.getPaciente().getId(), receta.getPaciente().getNombre(),
-                receta.getMedicamentoId(), receta.getLoteStockId(),
-                receta.getIndicaciones(), receta.getFechaEmision());
-    }
 }

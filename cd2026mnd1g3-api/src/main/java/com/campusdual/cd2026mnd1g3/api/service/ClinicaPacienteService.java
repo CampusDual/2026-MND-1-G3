@@ -22,6 +22,9 @@ public interface ClinicaPacienteService {
 
     List<String> findRazas(Long clinicaId, EspecieMascota especie);
 
+    PropietarioClinicaDto updateOwner(Long clinicId, Long ownerId,
+            com.campusdual.cd2026mnd1g3.api.dto.AltaPropietarioRequestDto request);
+
     AltaPacienteResponseDto altaPaciente(Long clinicaId, AltaPacienteRequestDto request);
 
     PageResponseDto<PropietarioDirectoryDto> findPropietarios(Long clinicaId, Pageable pageable);

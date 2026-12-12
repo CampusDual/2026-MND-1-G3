@@ -29,14 +29,8 @@
       <a routerLink="/clinica/pacientes" routerLinkActive="active" (click)="closeDrawer()">
         <svg lucidePawPrint aria-hidden="true" [strokeWidth]="1.75"></svg><span>Pacientes y tutores</span>
       </a>
-      <a routerLink="/clinica/pacientes/nueva" routerLinkActive="active" (click)="closeDrawer()">
-        <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg><span>Alta de paciente</span>
-      </a>
-      <a routerLink="/clinica/inventario" routerLinkActive="active" (click)="closeDrawer()">
-        <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg><span>Inventario</span>
-      </a>
-      @if (isClinicAdmin()) {
-        <a routerLink="/clinica/importar-exportar" routerLinkActive="active" (click)="closeDrawer()">
+      @if (isAdmin()) {
+        <a routerLink="/clinica/datos" routerLinkActive="active" (click)="closeDrawer()">
           <svg lucideDownload aria-hidden="true" [strokeWidth]="1.75"></svg><span>Importar y exportar</span>
         </a>
       }
@@ -45,19 +39,24 @@
       <p class="nav-error" role="status">{{ dailyCountError() }}</p>
     }
 
-    <div class="user-menu">
-      @if (userMenuOpen()) {
-        <div class="user-popover">
-          <a routerLink="/portal" (click)="userMenuOpen.set(false)">Cambiar de portal</a>
-          <button type="button" (click)="logout()">Cerrar sesión</button>
-        </div>
-      }
-      <button class="user-button" type="button" [attr.aria-expanded]="userMenuOpen()"
-        (click)="toggleUserMenu()">
-        <span class="user-avatar">{{ userInitial() }}</span>
-        <span class="user-copy"><strong>{{ userName() }}</strong><small>{{ userRole() }}</small></span>
-        <svg lucideChevronDown aria-hidden="true" [strokeWidth]="1.75"></svg>
-      </button>
+    <div class="sidebar-bottom">
+      <a class="inventory-link" routerLink="/clinica/inventario" routerLinkActive="active" (click)="closeDrawer()">
+        <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg><span>Inventario</span>
+      </a>
+      <div class="user-menu">
+        @if (userMenuOpen()) {
+          <div class="user-popover">
+            <a routerLink="/portal" (click)="userMenuOpen.set(false)">Cambiar de portal</a>
+            <button type="button" (click)="logout()">Cerrar sesión</button>
+          </div>
+        }
+        <button class="user-button" type="button" [attr.aria-expanded]="userMenuOpen()"
+          (click)="toggleUserMenu()">
+          <span class="user-avatar">{{ userInitial() }}</span>
+          <span class="user-copy"><strong>{{ userName() }}</strong><small>{{ userRole() }}</small></span>
+          <svg lucideChevronDown aria-hidden="true" [strokeWidth]="1.75"></svg>
+        </button>
+      </div>
     </div>
   </aside>
 

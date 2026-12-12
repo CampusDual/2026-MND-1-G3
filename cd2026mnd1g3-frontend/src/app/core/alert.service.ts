@@ -1,10 +1,12 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Client, IMessage } from '@stomp/stompjs';
 import { BehaviorSubject } from 'rxjs';
 import { AlertaSistema } from './livestock.service';
+import { AuthService } from './auth.service';
 
 @Injectable({ providedIn: 'root' })
 export class AlertService implements OnDestroy {
+  private readonly auth = inject(AuthService);
   readonly alerts = new BehaviorSubject<AlertaSistema[]>([]);
   readonly connected = new BehaviorSubject<boolean>(false);
   private readonly client = new Client({
@@ -15,6 +17,10 @@ export class AlertService implements OnDestroy {
   });
 
   constructor() {
+    // El handshake no admite cabeceras: las credenciales viajan en el frame CONNECT.
+    this.client.beforeConnect = () => {
+      this.client.connectHeaders = { Authorization: this.auth.getAuthHeader() };
+    };
     this.client.onConnect = () => {
       this.connected.next(true);
       this.client.subscribe('/topic/alertas/1', (message: IMessage) => this.receive(message));

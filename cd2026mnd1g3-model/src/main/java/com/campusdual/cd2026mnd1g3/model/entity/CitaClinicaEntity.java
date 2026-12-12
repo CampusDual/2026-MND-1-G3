@@ -14,9 +14,6 @@ public class CitaClinicaEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false)
     private PacienteClinicaEntity patient;
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "aviso_id")
-    private AvisoClinicoEntity aviso;
     @Column(nullable = false, length = 150)
     private String title;
     @Column(name = "starts_at", nullable = false)
@@ -27,6 +24,10 @@ public class CitaClinicaEntity {
     private String notes;
     @Column(nullable = false, length = 30)
     private String status = "SCHEDULED";
+    @Column(name = "vet_id")
+    private Long vetId;
+    @Column(name = "vet_name", length = 160)
+    private String vetName;
     @Column(nullable = false)
     private boolean deleted;
     @Column(name = "deleted_at")
@@ -38,8 +39,6 @@ public class CitaClinicaEntity {
     public void setClinicId(Long clinicId) { this.clinicId = clinicId; }
     public PacienteClinicaEntity getPatient() { return patient; }
     public void setPatient(PacienteClinicaEntity patient) { this.patient = patient; }
-    public AvisoClinicoEntity getAviso() { return aviso; }
-    public void setAviso(AvisoClinicoEntity aviso) { this.aviso = aviso; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
     public LocalDateTime getStartsAt() { return startsAt; }
@@ -50,6 +49,10 @@ public class CitaClinicaEntity {
     public void setNotes(String notes) { this.notes = notes; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public Long getVetId() { return vetId; }
+    public void setVetId(Long vetId) { this.vetId = vetId; }
+    public String getVetName() { return vetName; }
+    public void setVetName(String vetName) { this.vetName = vetName; }
     public boolean isDeleted() { return deleted; }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
     public LocalDateTime getDeletedAt() { return deletedAt; }

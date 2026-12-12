@@ -50,14 +50,10 @@ public class PacienteClinicaEntity {
     private String unidadPeso;
     @Column(nullable = false)
     private boolean alergias;
-    @Column(name = "detalle_alergias", length = 255)
-    private String detalleAlergias;
     @Column(name = "manejo_nervioso", nullable = false)
     private boolean manejoNervioso;
     @Column(name = "patologia_cronica", nullable = false)
     private boolean patologiaCronica;
-    @Column(name = "detalle_patologia", length = 255)
-    private String detallePatologia;
     @Column(name = "nota_banderas", length = 500)
     private String notaBanderas;
     @Column(nullable = false)
@@ -110,14 +106,10 @@ public class PacienteClinicaEntity {
     public void setUnidadPeso(String unidadPeso) { this.unidadPeso = unidadPeso; }
     public boolean isAlergias() { return alergias; }
     public void setAlergias(boolean alergias) { this.alergias = alergias; }
-    public String getDetalleAlergias() { return detalleAlergias; }
-    public void setDetalleAlergias(String detalleAlergias) { this.detalleAlergias = detalleAlergias; }
     public boolean isManejoNervioso() { return manejoNervioso; }
     public void setManejoNervioso(boolean manejoNervioso) { this.manejoNervioso = manejoNervioso; }
     public boolean isPatologiaCronica() { return patologiaCronica; }
     public void setPatologiaCronica(boolean patologiaCronica) { this.patologiaCronica = patologiaCronica; }
-    public String getDetallePatologia() { return detallePatologia; }
-    public void setDetallePatologia(String detallePatologia) { this.detallePatologia = detallePatologia; }
     public String getNotaBanderas() { return notaBanderas; }
     public void setNotaBanderas(String notaBanderas) { this.notaBanderas = notaBanderas; }
     public boolean isActivo() { return activo; }

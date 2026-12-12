@@ -1,0 +1,22 @@
+<main class="data-page">
+  <h1>Importar y exportar</h1>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  <section>
+    <h2>Importar tutores y mascotas</h2>
+    <p>CSV con una fila por mascota. Los tutores se agrupan por teléfono. Cada mascota necesita fecha de nacimiento (dd/mm/aaaa) o edad en años.</p>
+    <pre>{{ columns }}
+Ana;López Gil;600111222;ana&#64;ejemplo.es;Kira;Perro;Labrador;H;12/03/2020;;941000000000001</pre>
+    <label>Archivo CSV
+      <input type="file" accept=".csv,text/csv" [disabled]="busy()" (change)="importFile($event)">
+    </label>
+    @if (busy()) { <p role="status">Importando…</p> }
+    @if (result(); as done) {
+      <p role="status">Mascotas importadas: {{ done.pets }}. Tutores nuevos: {{ done.owners }}. Filas omitidas: {{ done.errors.length }}.</p>
+      <ul>@for (line of done.errors; track $index) { <li>{{ line }}</li> }</ul>
+    }
+  </section>
+  <section>
+    <h2>Exportar a Excel</h2>
+    <button type="button" (click)="export()">Descargar pacientes y tutores</button>
+  </section>
+</main>

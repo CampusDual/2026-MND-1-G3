@@ -12,10 +12,10 @@ import { ClinicaPacienteFichaComponent } from './main/clinica-paciente-ficha.com
 import { clinicaPacienteAltaGuard } from './main/guards/clinica-paciente-alta.guard';
 import { ClinicaAvisosComponent } from './main/clinica-avisos.component';
 import { ClinicaAgendaComponent } from './main/clinica-agenda.component';
+import { ClinicaDatosComponent } from './main/clinica-datos.component';
 import { GanaderiaDirectorioComponent } from './main/ganaderia-directorio.component';
 import { GanaderiaExplotacionComponent } from './main/ganaderia-explotacion.component';
 import { GanaderiaHudComponent } from './main/ganaderia-hud.component';
-import { ClinicaImportExportComponent } from './main/clinica-import-export.component';
 
 export const routes: Routes = [
 	{ path: 'login', component: LoginComponent },
@@ -38,15 +38,14 @@ export const routes: Routes = [
 		canActivate: [authGuard],
 		children: [
 			{ path: '', component: ClinicaInicioComponent, pathMatch: 'full' },
-			{ path: 'alta', redirectTo: 'pacientes/nueva', pathMatch: 'full' },
 			{ path: 'pacientes', component: ClinicaPacientesComponent },
 			{ path: 'pacientes/nueva', component: ClinicaPacienteAltaComponent, canDeactivate: [clinicaPacienteAltaGuard] },
 			{ path: 'pacientes/alta', redirectTo: 'pacientes/nueva', pathMatch: 'full' },
 			{ path: 'pacientes/:id', component: ClinicaPacienteFichaComponent },
 			{ path: 'avisos', component: ClinicaAvisosComponent },
 			{ path: 'agenda', component: ClinicaAgendaComponent },
-			{ path: 'inventario', component: ClinicaInventarioComponent },
-			{ path: 'importar-exportar', component: ClinicaImportExportComponent }
+			{ path: 'datos', component: ClinicaDatosComponent },
+			{ path: 'inventario', component: ClinicaInventarioComponent }
 		]
 	},
 	{ path: 'portal', component: PortalSelectorComponent, canActivate: [authGuard] },

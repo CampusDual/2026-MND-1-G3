@@ -3,17 +3,16 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Dialog } from '@angular/cdk/dialog';
-import { ActivatedRoute, Router } from '@angular/router';
-import { ClinicaAgendaService } from '../core/clinica-agenda.service';
-import { ClinicaCita, ClinicaCitaRequest } from '../core/clinica-agenda.models';
-import { ClinicaPacienteService } from '../core/clinica-paciente.service';
-import { PacienteClinica } from '../core/clinica-paciente.models';
+import { ActivatedRoute } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
-import { AvisoClinico } from '../core/aviso-clinico.models';
+import { ClinicaAgendaService } from '../core/clinica-agenda.service';
+import { APPOINTMENT_STATUS_LABELS, ClinicaCita, ClinicaCitaRequest } from '../core/clinica-agenda.models';
+import { ClinicaPacienteService } from '../core/clinica-paciente.service';
+import { PacienteClinica, Veterinarian } from '../core/clinica-paciente.models';
 import { httpErrorMessage } from '../core/http-error-message';
 import { ToastService } from '../core/toast.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog/confirm-dialog.component';
-import { EMPTY, expand, reduce } from 'rxjs';
 
 type AppointmentFilter = 'ALL' | ClinicaCita['status'];
 
@@ -29,17 +28,19 @@ type AppointmentFilter = 'ALL' | ClinicaCita['status'];
 export class ClinicaAgendaComponent {
   private readonly service = inject(ClinicaAgendaService);
   private readonly patientService = inject(ClinicaPacienteService);
-  private readonly noticeService = inject(AvisoClinicoService);
   private readonly dialog = inject(Dialog);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  private readonly notices = inject(AvisoClinicoService);
+  private noticeId: number | null = null;
 
+  readonly veterinarians = signal<Veterinarian[]>([]);
+  readonly view = signal<'list' | 'day'>('list');
+
+  readonly statusLabels = APPOINTMENT_STATUS_LABELS;
   readonly appointments = signal<ClinicaCita[]>([]);
   readonly patients = signal<PacienteClinica[]>([]);
-  readonly notices = signal<AvisoClinico[]>([]);
-  readonly selectedPatientId = signal<number | null>(null);
   readonly loading = signal(false);
   readonly patientsLoading = signal(false);
   readonly saving = signal(false);
@@ -49,71 +50,101 @@ export class ClinicaAgendaComponent {
   readonly filter = signal<AppointmentFilter>('ALL');
   readonly formOpen = signal(false);
   readonly formError = signal('');
-  private returnToDay = false;
   readonly form = new FormGroup({
     patientId: new FormControl<number | null>(null, [Validators.required]),
+    vetId: new FormControl<number | null>(null),
     title: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(150)] }),
     startsAt: new FormControl(this.localDateTime(), { nonNullable: true, validators: [Validators.required] }),
     endsAt: new FormControl('', { nonNullable: true }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
-    status: new FormControl<ClinicaCita['status']>('SCHEDULED', { nonNullable: true }),
-    avisoId: new FormControl<number | null>(null)
+    status: new FormControl<ClinicaCita['status']>('SCHEDULED', { nonNullable: true })
   });
 
   constructor() {
+    this.day.set(this.localDate());
     this.load();
     this.loadPatients();
-    this.loadNotices();
-    this.form.controls.patientId.valueChanges.pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe(patientId => {
-      this.selectedPatientId.set(patientId);
-      this.form.controls.avisoId.setValue(null);
-    });
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      if (params.get('createFromDay') !== 'true') return;
-      this.returnToDay = true;
-      this.openCreate(this.dateTimeForDate(params.get('date')));
+    this.patientService.findVeterinarians().pipe(catchError(() => of([])), takeUntilDestroyed(this.destroyRef))
+      .subscribe(vets => this.veterinarians.set(vets));
+    this.openFromLink();
+  }
+
+  readonly day = signal('');
+
+  /** Franjas horarias del día elegido, ampliadas si hay citas fuera del horario habitual. */
+  hours(): { label: string; appointments: ClinicaCita[] }[] {
+    const ofDay = this.visibleAppointments().filter(item => item.startsAt.startsWith(this.day()));
+    const used = ofDay.map(item => Number(item.startsAt.slice(11, 13)));
+    const first = Math.min(8, ...used);
+    const last = Math.max(20, ...used);
+    return Array.from({ length: last - first + 1 }, (_, index) => {
+      const hour = String(first + index).padStart(2, '0');
+      return { label: `${hour}:00`, appointments: ofDay.filter(item => item.startsAt.slice(11, 13) === hour) };
     });
   }
 
-  visibleAppointments(): ClinicaCita[] {
-    return this.filter() === 'ALL'
-      ? this.appointments()
-      : this.filter() === 'SCHEDULED'
-        ? this.appointments().filter(item =>
-          item.status === 'SCHEDULED' || item.status === 'EN_SALA' || item.status === 'EN_CONSULTA')
-      : this.appointments().filter(item => item.status === this.filter());
-  }
-
-  statusLabel(status: ClinicaCita['status']): string {
-    const labels: Record<ClinicaCita['status'], string> = {
-      SCHEDULED: 'Programada',
-      EN_SALA: 'En sala',
-      EN_CONSULTA: 'En consulta',
-      COMPLETED: 'Completada',
-      CANCELLED: 'Cancelada',
-      NO_SHOW: 'No vino'
+  /** Aviso no bloqueante: otra cita programada del mismo veterinario en ese tramo (30 min si no hay fin). */
+  overlap(): ClinicaCita | undefined {
+    const { startsAt, endsAt, vetId, status } = this.form.getRawValue();
+    if (!startsAt || status !== 'SCHEDULED') return undefined;
+    const range = (from: string, to?: string): [number, number] => {
+      const start = new Date(from).getTime();
+      return [start, to ? new Date(to).getTime() : start + 30 * 60_000];
     };
-    return labels[status];
+    const [start, end] = range(startsAt, endsAt);
+    return this.appointments().find(item => {
+      if (item.id === this.editingId() || item.status !== 'SCHEDULED' || (item.vetId ?? null) !== vetId) return false;
+      const [otherStart, otherEnd] = range(item.startsAt, item.endsAt);
+      return start < otherEnd && otherStart < end;
+    });
   }
 
-  /** Obtiene el nombre del tutor a partir del paciente cargado para la cita. */
-  ownerName(appointment: ClinicaCita): string | null {
-    const owner = this.patients().find(patient => patient.id === appointment.patientId)?.propietario;
-    if (!owner) return null;
-    const name = `${owner.nombre} ${owner.apellidos}`.trim();
-    return name || null;
+  /** Abre el formulario ya relleno cuando se llega desde la ficha o desde un aviso. */
+  private openFromLink(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const patientId = Number(params.get('paciente'));
+    if (!params.has('paciente') || !Number.isInteger(patientId)) return;
+    this.noticeId = params.has('aviso') ? Number(params.get('aviso')) : null;
+    this.openCreate(true);
+    this.form.patchValue({ patientId, title: (params.get('motivo') ?? '').slice(0, 150) });
+    this.patientService.findPaciente(patientId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: patient => this.linkedPatient.set(patient),
+      error: error => this.formError.set(httpErrorMessage(error, 'No se pudo cargar el paciente.'))
+    });
   }
 
-  openCreate(startsAt?: string): void {
+  private readonly linkedPatient = signal<PacienteClinica | null>(null);
+
+  /** Añade el paciente que llega por enlace si la lista aún no se ha cargado. */
+  patientOptions(): PacienteClinica[] {
+    const linked = this.linkedPatient();
+    const patients = this.patients();
+    return linked && !patients.some(item => item.id === linked.id) ? [linked, ...patients] : patients;
+  }
+
+  readonly scope = signal<'upcoming' | 'history'>('upcoming');
+
+  /** En la lista, «Próximas» incluye las atrasadas sin cerrar para que no se pierdan. */
+  visibleAppointments(): ClinicaCita[] {
+    const matching = this.filter() === 'ALL'
+      ? this.appointments()
+      : this.appointments().filter(item => item.status === this.filter());
+    if (this.view() === 'day') return matching;
+    const today = this.localDate();
+    const upcoming = (item: ClinicaCita) => item.startsAt.slice(0, 10) >= today || item.status === 'SCHEDULED';
+    return this.scope() === 'upcoming'
+      ? matching.filter(upcoming)
+      : matching.filter(item => !upcoming(item)).reverse();
+  }
+
+  openCreate(fromLink = false): void {
+    if (!fromLink) this.noticeId = null;
     this.editingId.set(null);
     this.formError.set('');
     this.form.reset({
-      patientId: null, title: '', startsAt: startsAt ?? this.localDateTime(),
-      endsAt: '', notes: '', status: 'SCHEDULED', avisoId: null
+      patientId: null, vetId: null, title: '', startsAt: this.localDateTime(),
+      endsAt: '', notes: '', status: 'SCHEDULED'
     });
-    this.selectedPatientId.set(null);
     this.formOpen.set(true);
   }
 
@@ -122,15 +153,13 @@ export class ClinicaAgendaComponent {
     this.formError.set('');
     this.form.reset({
       patientId: appointment.patientId,
+      vetId: appointment.vetId ?? null,
       title: appointment.title,
       startsAt: appointment.startsAt.slice(0, 16),
       endsAt: appointment.endsAt?.slice(0, 16) ?? '',
       notes: appointment.notes ?? '',
-      status: appointment.status,
-      avisoId: appointment.avisoId ?? null
+      status: appointment.status
     });
-    this.form.controls.avisoId.setValue(appointment.avisoId ?? null, { emitEvent: false });
-    this.selectedPatientId.set(appointment.patientId);
     this.formOpen.set(true);
   }
 
@@ -138,10 +167,6 @@ export class ClinicaAgendaComponent {
     if (this.saving()) return;
     this.formOpen.set(false);
     this.editingId.set(null);
-    if (this.returnToDay) {
-      this.returnToDay = false;
-      void this.router.navigate(['/clinica']);
-    }
   }
 
   save(): void {
@@ -151,32 +176,34 @@ export class ClinicaAgendaComponent {
       return;
     }
     const form = this.form.getRawValue();
-    if (!form.patientId) return;
+    if (form.patientId === null) return;
     if (form.endsAt && form.endsAt < form.startsAt) {
       this.formError.set('La hora de fin debe ser posterior a la hora de inicio.');
       return;
     }
     const request: ClinicaCitaRequest = {
       patientId: form.patientId,
+      vetId: form.vetId ?? undefined,
       title: form.title.trim(),
       startsAt: form.startsAt,
       endsAt: form.endsAt || undefined,
       notes: form.notes.trim() || undefined,
-      status: form.status,
-      avisoId: form.avisoId ?? undefined
+      status: form.status
     };
     const id = this.editingId();
     this.saving.set(true);
-    const request$ = id ? this.service.update(id, request) : this.service.create(request);
+    const request$ = id !== null ? this.service.update(id, request) : this.service.create(request);
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => {
         this.saving.set(false);
         this.formOpen.set(false);
         this.upsert(updated);
-        this.toast.success(id ? 'Cita actualizada.' : 'Cita creada.');
-        if (!id && this.returnToDay) {
-          this.returnToDay = false;
-          void this.router.navigate(['/clinica']);
+        this.toast.success(id !== null ? 'Cita actualizada.' : 'Cita creada.');
+        if (id === null && this.noticeId !== null) {
+          this.notices.cambiarEstado(this.noticeId, 'CITA_AGENDADA').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            error: error => this.toast.error(httpErrorMessage(error, 'La cita se creó, pero el aviso no se actualizó.'))
+          });
+          this.noticeId = null;
         }
       },
       error: error => {
@@ -193,16 +220,7 @@ export class ClinicaAgendaComponent {
       next: updated => {
         this.busyAppointmentId.set(null);
         this.upsert(updated);
-        const synced = updated.avisoId != null;
-        if (status === 'COMPLETED') {
-          this.toast.success(synced ? 'Cita completada y aviso sincronizado.' : 'Cita completada.');
-        } else if (status === 'CANCELLED' || status === 'NO_SHOW') {
-          this.toast.success(synced
-            ? `Cita ${this.statusLabel(status).toLocaleLowerCase('es-ES')}; aviso reactivado.`
-            : `Cita ${this.statusLabel(status).toLocaleLowerCase('es-ES')}.`);
-        } else {
-          this.toast.success('Estado de la cita actualizado.');
-        }
+        this.toast.success(status === 'CANCELLED' ? 'Cita cancelada.' : 'Estado de la cita actualizado.');
       },
       error: error => {
         this.busyAppointmentId.set(null);
@@ -225,11 +243,13 @@ export class ClinicaAgendaComponent {
     }).closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
       if (result === true) {
         this.appointments.update(items => items.filter(item => item.id !== appointment.id));
-        this.toast.success(appointment.avisoId
-          ? 'Cita eliminada y aviso reactivado.'
-          : 'Cita eliminada.');
+        this.toast.success('Cita eliminada.');
       }
     });
+  }
+
+  isPast(appointment: ClinicaCita): boolean {
+    return new Date(appointment.startsAt).getTime() < Date.now();
   }
 
   retry(): void {
@@ -237,9 +257,12 @@ export class ClinicaAgendaComponent {
   }
 
   private load(): void {
-    const from = this.localDate();
+    // shortcut: un año hacia atrás y otro hacia delante; paginar si la agenda crece mucho.
+    const start = new Date();
+    start.setFullYear(start.getFullYear() - 1);
+    const from = this.localDate(start);
     const end = new Date();
-    end.setDate(end.getDate() + 60);
+    end.setFullYear(end.getFullYear() + 1);
     const to = this.localDate(end);
     this.loading.set(true);
     this.error.set('');
@@ -257,7 +280,7 @@ export class ClinicaAgendaComponent {
 
   private loadPatients(): void {
     this.patientsLoading.set(true);
-    this.patientService.findPacientes('', 0, 100).pipe(
+    this.patientService.findPacientes('', 0, 2000).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: page => {
@@ -269,27 +292,6 @@ export class ClinicaAgendaComponent {
         this.toast.error(httpErrorMessage(error, 'No se pudo cargar el selector de pacientes.'));
       }
     });
-  }
-
-  private loadNotices(): void {
-    this.noticeService.find(0, 100, 'ACTIVE').pipe(
-      expand(page => page.page + 1 < page.totalPages
-        ? this.noticeService.find(page.page + 1, 100, 'ACTIVE')
-        : EMPTY),
-      reduce((all, page) => all.concat(page.content), [] as AvisoClinico[]),
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: notices => this.notices.set(notices),
-      error: error => this.toast.error(httpErrorMessage(error, 'No se pudieron cargar los avisos pendientes.'))
-    });
-  }
-
-  noticesForSelectedPatient(): AvisoClinico[] {
-    const patientId = this.selectedPatientId();
-    return patientId === null ? [] : this.notices().filter(notice =>
-      notice.pacienteId === patientId
-      && notice.estado !== 'COMPLETADO'
-      && notice.estado !== 'CITA_AGENDADA');
   }
 
   private upsert(appointment: ClinicaCita): void {
@@ -306,11 +308,6 @@ export class ClinicaAgendaComponent {
     const date = new Date();
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
     return date.toISOString().slice(0, 16);
-  }
-
-  private dateTimeForDate(date: string | null): string {
-    const time = this.localDateTime().slice(11);
-    return date ? `${date}T${time}` : this.localDateTime();
   }
 
   monthLabel(value: string): string {

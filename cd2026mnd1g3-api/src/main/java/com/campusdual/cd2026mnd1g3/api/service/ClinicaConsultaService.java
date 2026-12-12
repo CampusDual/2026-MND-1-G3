@@ -17,9 +17,4 @@ public interface ClinicaConsultaService {
 
     /** Lista veterinarios activos de la clínica, priorizando al usuario autenticado. */
     List<VeterinarianDto> findActiveVeterinarians(Long clinicId, String currentUsername);
-    List<ConsultaClinicaDto> findConsultas(Long clinicaId);
-    List<ConsultaClinicaDto> findConsultas(Long clinicId, Long patientId);
-    ConsultaClinicaDto crearConsulta(Long clinicaId, AltaConsultaClinicaRequestDto request);
-    List<RecetaClinicaDto> findRecetas(Long clinicaId);
-    RecetaClinicaDto crearReceta(Long clinicaId, AltaRecetaClinicaRequestDto request);
 }

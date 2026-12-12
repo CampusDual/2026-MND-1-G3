@@ -76,7 +76,8 @@ class ClinicaSoftDeleteIntegrationTest {
                 "SELECT deleted FROM consultas_soap WHERE id = ?", latestConsultationId));
         assertEquals(12.3, queryDouble(
                 "SELECT peso_inicial FROM pacientes_mascotas WHERE id = ?", firstPatientId), 0.001);
-        assertEquals(1, soapRepository.findPatientConsultations(CLINIC_ID, firstPatientId).size());
+        // La anulada sigue en el historial, marcada, para que quede rastro.
+        assertEquals(2, soapRepository.findPatientConsultations(CLINIC_ID, firstPatientId).size());
     }
 
     @Test

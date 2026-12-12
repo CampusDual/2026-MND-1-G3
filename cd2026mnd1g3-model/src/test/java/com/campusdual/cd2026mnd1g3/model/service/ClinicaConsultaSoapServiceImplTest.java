@@ -4,10 +4,8 @@ import com.campusdual.cd2026mnd1g3.api.dto.ConsultaSoapDto;
 import com.campusdual.cd2026mnd1g3.api.dto.CreateConsultaSoapRequestDto;
 import com.campusdual.cd2026mnd1g3.model.entity.ConsultaSoapEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
-import com.campusdual.cd2026mnd1g3.model.repository.ConsultaClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.ConsultaSoapRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
-import com.campusdual.cd2026mnd1g3.model.repository.RecetaClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.UserRepository;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
@@ -27,17 +25,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ClinicaConsultaSoapServiceImplTest {
-    private final ConsultaClinicaRepository consultaRepository =
-            mock(ConsultaClinicaRepository.class);
-    private final RecetaClinicaRepository recetaRepository =
-            mock(RecetaClinicaRepository.class);
     private final PacienteClinicaRepository pacienteRepository =
             mock(PacienteClinicaRepository.class);
     private final ConsultaSoapRepository soapRepository =
             mock(ConsultaSoapRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final ClinicaConsultaServiceImpl service = new ClinicaConsultaServiceImpl(
-            consultaRepository, recetaRepository, pacienteRepository,
+            pacienteRepository,
             soapRepository, userRepository);
 
     @Test

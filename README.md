@@ -38,7 +38,6 @@ Estas son las versiones que se utilizaron en este proyecto:
 
 - Usa base **en memoria** (no guarda datos al cerrar).
 - Es el más simple para practicar.
-- Flyway carga un conjunto de demostración de mascotas, tutores y medicamentos cuando las tablas clínicas están vacías.
 
 **En IntelliJ**
 1. Ejecuta `V - cd2026mnd1g3Application`.

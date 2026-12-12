@@ -12,6 +12,7 @@ public record CreateConsultaSoapRequestDto(
         Long vetId,
         @DecimalMin(value = "0", inclusive = false)
         @Digits(integer = 4, fraction = 2)
+        @jakarta.validation.constraints.DecimalMax(value = "500", message = "El peso no es posible")
         BigDecimal weightKg,
         @Size(max = 2000) String subjective,
         @Size(max = 2000) String objective,

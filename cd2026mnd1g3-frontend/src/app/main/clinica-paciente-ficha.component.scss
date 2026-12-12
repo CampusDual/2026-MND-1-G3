@@ -48,7 +48,13 @@ textarea { resize: vertical; }
 .consultation-card { padding: 17px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
 .consultation-card header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 11px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
 .consultation-card header span { color: var(--text-muted); }
+.consultation-card.annulled { opacity: .6; }
+.consultation-card.annulled .soap-grid { text-decoration: line-through; }
 .consultation-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.delete-consultation { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.delete-consultation svg { width: 16px; height: 16px; }
+.delete-consultation:hover, .delete-consultation:focus-visible { background: var(--danger-soft-bg); color: var(--danger-text); }
+.delete-consultation:focus-visible { outline: 2px solid var(--danger-text); outline-offset: 2px; }
 .soap-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 20px; margin-top: 14px; }
 .soap-grid section { min-width: 0; }
 .soap-grid section > span { color: var(--text-muted); font-size: 10px; font-weight: 750; }

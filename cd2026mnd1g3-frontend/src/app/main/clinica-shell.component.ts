@@ -4,14 +4,13 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import {
   LucideBell, LucideCalendarDays, LucideChevronDown, LucideDownload, LucidePackage,
   LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
-  LucidePlus, LucideStethoscope
+  LucideStethoscope
 } from '@lucide/angular';
 import { AuthService } from '../core/auth.service';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { httpErrorMessage } from '../core/http-error-message';
 import { ToastOutletComponent } from '../shared/toast-outlet/toast-outlet.component';
-import { EMPTY, catchError, merge, startWith, switchMap } from 'rxjs';
-import { ClinicaAgendaService } from '../core/clinica-agenda.service';
+import { EMPTY, catchError, startWith, switchMap } from 'rxjs';
 
 /** Rol que se muestra si el usuario tiene varios, de más a menos relevante en clínica. */
 const ROLE_ORDER: string[] = ['ROLE_CLINIC_ADMIN', 'ROLE_VETERINARIAN', 'ROLE_FARM_MANAGER'];
@@ -29,9 +28,9 @@ const ROLE_LABELS: Record<string, string> = {
   imports: [
     RouterLink, RouterLinkActive, RouterOutlet,
     ToastOutletComponent,
-    LucideBell, LucideCalendarDays, LucideChevronDown, LucidePackage,
-    LucideDownload, LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
-    LucidePlus, LucideStethoscope
+    LucideBell, LucideCalendarDays, LucideChevronDown, LucideDownload, LucidePackage,
+    LucidePanelLeftClose, LucidePanelLeftOpen, LucidePawPrint,
+    LucideStethoscope
   ],
   templateUrl: './clinica-shell.component.html',
   styleUrl: './clinica-shell.component.scss'
@@ -40,7 +39,6 @@ export class ClinicaShellComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly avisos = inject(AvisoClinicoService);
-  private readonly agenda = inject(ClinicaAgendaService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly sidebarCollapsed = signal(false);
@@ -50,21 +48,19 @@ export class ClinicaShellComponent {
   readonly dailyCountError = signal('');
   /** Nombre, inicial y rol del usuario conectado para el menú de usuario. */
   readonly userName = computed<string>(() => this.auth.user()?.username ?? 'Usuario');
-  readonly isClinicAdmin = computed<boolean>(() =>
-    this.auth.user()?.roles?.includes('ROLE_CLINIC_ADMIN') ?? false
-  );
   readonly userInitial = computed<string>(() => this.userName().charAt(0).toUpperCase());
   readonly userRole = computed<string>(() => {
     const roles: string[] = this.auth.user()?.roles ?? [];
     const known: string | undefined = ROLE_ORDER.find((role: string) => roles.includes(role));
     return known ? ROLE_LABELS[known] : 'Sin rol';
   });
+  readonly isAdmin = computed<boolean>(() => this.auth.user()?.roles.includes('ROLE_CLINIC_ADMIN') ?? false);
   readonly todayLabel = new Intl.DateTimeFormat('es-ES', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   }).format(new Date()).replace(/^./u, letter => letter.toLocaleUpperCase('es-ES'));
 
   constructor() {
-    merge(this.avisos.changes, this.agenda.changes).pipe(
+    this.avisos.changes.pipe(
       startWith(undefined),
       switchMap(() => this.avisos.countPendingToday().pipe(catchError(error => {
         this.dailyCountError.set(httpErrorMessage(error, 'No se pudo cargar el contador de avisos.'));

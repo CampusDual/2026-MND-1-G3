@@ -31,10 +31,8 @@ export interface PacienteClinica {
   pesoInicial?: number;
   unidadPeso?: 'kg' | 'g';
   alergias: boolean;
-  detalleAlergias?: string;
   manejoNervioso: boolean;
   patologiaCronica: boolean;
-  detallePatologia?: string;
   notaBanderas?: string;
   estadoPaciente: EstadoPaciente;
   propietario: PropietarioClinica;
@@ -88,10 +86,8 @@ export interface AltaPacienteRequest {
   esterilizado: EstadoEsterilizacion;
   pesoInicial?: number;
   alergias: boolean;
-  detalleAlergias?: string;
   manejoNervioso: boolean;
   patologiaCronica: boolean;
-  detallePatologia?: string;
   notaBanderas?: string;
 }
 
@@ -108,8 +104,6 @@ export interface UpdatePatientRequest {
   allergies?: boolean;
   nervousHandling?: boolean;
   chronicCondition?: boolean;
-  detalleAlergias?: string;
-  detallePatologia?: string;
 }
 
 export interface AltaPacienteResponse {
@@ -125,45 +119,6 @@ export interface PacientePage {
   totalPages: number;
 }
 
-export interface ConsultaClinica {
-  id: number;
-  clinicaId: number;
-  pacienteId: number;
-  nombrePaciente: string;
-  especie: EspecieMascota;
-  raza?: string;
-  microchip?: string;
-  alergias: boolean;
-  detalleAlergias?: string;
-  patologiaCronica: boolean;
-  detallePatologia?: string;
-  propietarioId: number;
-  nombrePropietario: string;
-  apellidosPropietario: string;
-  fechaConsulta: string;
-  motivo?: string;
-  notas?: string;
-  proximaVacuna?: string;
-  subjective?: string;
-  objective?: string;
-  assessment?: string;
-  treatmentPlan?: string;
-  veterinarianName?: string;
-}
-
-export interface AltaConsultaClinicaRequest {
-  pacienteId: number;
-  fechaConsulta: string;
-  motivo?: string;
-  notas?: string;
-  proximaVacuna?: string;
-  subjective?: string;
-  objective?: string;
-  assessment?: string;
-  treatmentPlan?: string;
-  veterinarianName?: string;
-}
-
 export interface ConsultaSoap {
   id: number;
   patientId: number;
@@ -175,14 +130,7 @@ export interface ConsultaSoap {
   objective?: string;
   analysis?: string;
   plan?: string;
-}
-
-export interface HistorialAdjunto {
-  id: number;
-  name: string;
-  mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'application/pdf';
-  size: number;
-  createdAt: string;
+  annulled?: boolean;
 }
 
 export interface CreateConsultaSoapRequest {
@@ -199,23 +147,3 @@ export interface Veterinarian {
   fullName: string;
 }
 
-export interface RecetaClinica {
-  id: number;
-  clinicaId: number;
-  consultaId: number;
-  pacienteId: number;
-  nombrePaciente: string;
-  medicamentoId?: number;
-  loteStockId?: number;
-  indicaciones?: string;
-  fechaEmision: string;
-}
-
-export interface AltaRecetaClinicaRequest {
-  consultaId: number;
-  pacienteId: number;
-  medicamentoId?: number;
-  loteStockId?: number;
-  indicaciones?: string;
-  fechaEmision: string;
-}

@@ -9,9 +9,6 @@
   </header>
 
   <section class="inventory-toolbar" aria-label="Filtros de inventario">
-    <label class="search-label">Filtrar medicamentos
-      <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Nombre del medicamento">
-    </label>
     <div class="filter-pills">
       <button type="button" [class.active]="filter() === 'ALL'" (click)="filter.set('ALL')">Todos <span>{{ counts().total }}</span></button>
       <button type="button" [class.active]="filter() === 'low'" (click)="filter.set('low')">Bajo mínimo <span>{{ counts().low }}</span></button>
@@ -29,7 +26,7 @@
       <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg>
       <strong>{{ medications().length ? 'No hay resultados para este filtro.' : 'Todavía no hay medicamentos.' }}</strong>
       <span>Busca un medicamento para añadirlo al catálogo clínico.</span>
-      @if (medications().length > 0) { <button type="button" (click)="filter.set('ALL'); search.set('')">Ver todos</button> }
+      @if (medications().length > 0) { <button type="button" (click)="filter.set('ALL')">Ver todos</button> }
     </section>
   } @else {
     <div class="table-wrap">
@@ -139,7 +136,7 @@
                         }
                       </select>
                     </label>
-                    <button type="button" [disabled]="!mergeTargetId() || busy()" (click)="merge(medication)">Fusionar</button>
+                    <button type="button" [disabled]="mergeTargetId() === null || busy()" (click)="merge(medication)">Fusionar</button>
                   </section>
                 </div>
               </td></tr>
@@ -150,5 +147,5 @@
     </div>
   }
   @if (validationError()) { <p class="validation-message" role="alert">{{ validationError() }}</p> }
-  <p class="help-text">Haz clic en cualquier celda para editarla. Deja el stock vacío para no controlarlo. El stock puede quedar en negativo: nunca bloquea el uso.</p>
+  <p class="help-text">Haz clic en cualquier celda para editarla. Deja el stock vacío para no controlarlo. No se puede gastar más de lo que queda.</p>
 </main>

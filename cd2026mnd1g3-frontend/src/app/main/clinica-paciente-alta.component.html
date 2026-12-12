@@ -2,8 +2,8 @@
   <header class="alta-header">
     <div>
       <span class="eyebrow">VETCONTROL · CLÍNICAS</span>
-      <h1>Alta de mascota</h1>
-      <p>Registra el propietario y la ficha clínica en un único guardado.</p>
+      <h1>Alta de paciente</h1>
+      <p>Registra el tutor y la ficha clínica en un único guardado.</p>
     </div>
   </header>
 
@@ -31,10 +31,10 @@
 
   <form [formGroup]="patientForm" (ngSubmit)="save()">
     <section class="block">
-      <div class="block-heading"><span>1</span><h2>Propietario</h2></div>
-      <div class="mode-switch" role="group" aria-label="Modo de propietario">
-        <button type="button" [class.active]="existingOwnerMode()" (click)="setOwnerMode(true)">Cliente existente</button>
-        <button type="button" [class.active]="!existingOwnerMode()" (click)="setOwnerMode(false)">Cliente nuevo</button>
+      <div class="block-heading"><span>1</span><h2>Tutor</h2></div>
+      <div class="mode-switch" role="group" aria-label="Modo de tutor">
+        <button type="button" [class.active]="existingOwnerMode()" (click)="setOwnerMode(true)">Tutor existente</button>
+        <button type="button" [class.active]="!existingOwnerMode()" (click)="setOwnerMode(false)">Tutor nuevo</button>
       </div>
 
       @if (existingOwnerMode()) {
@@ -48,7 +48,7 @@
             } @else if (searchForm.value.trim().length >= 2 && ownerMatches().length === 0) {
               <div class="owner-search-status">
                 <span>Sin resultados</span>
-                <button type="button" (click)="createNewOwner()">Crear como cliente nuevo</button>
+                <button type="button" (click)="createNewOwner()">Crear como tutor nuevo</button>
               </div>
             } @else {
             @for (owner of ownerMatches(); track owner.id) {
@@ -65,14 +65,14 @@
           <article class="owner-card">
             <header>
               <strong>{{ owner.nombre }} {{ owner.apellidos }}</strong>
-              <button type="button" (click)="changeOwner()">Cambiar cliente</button>
+              <button type="button" (click)="changeOwner()">Cambiar tutor</button>
             </header>
             <span>{{ owner.telefono }} · DNI/NIF {{ owner.dniNif || 'Sin DNI' }}</span>
             <span>{{ owner.email || 'Sin email' }}</span>
             @if (ownerPets().length) {
               <small>Mascotas existentes: {{ ownerPetNames() }}</small>
             } @else {
-              <small>Este propietario aún no tiene mascotas registradas.</small>
+              <small>Este tutor aún no tiene mascotas registradas.</small>
             }
           </article>
         }
@@ -84,7 +84,7 @@
           <label>Apellidos<input formControlName="apellidos" autocomplete="family-name">
             @if (fieldError(ownerForm.controls.apellidos)) { <small class="field-error">{{ fieldError(ownerForm.controls.apellidos) }}</small> }
           </label>
-          <label>Teléfono<input formControlName="telefono" placeholder="600111222 o +34600111222">
+          <label>Teléfono<input formControlName="telefono" placeholder="+34600123456">
             @if (fieldError(ownerForm.controls.telefono)) { <small class="field-error">{{ fieldError(ownerForm.controls.telefono) }}</small> }
           </label>
           <label>Email<input formControlName="email" type="email">
@@ -95,12 +95,12 @@
         @if (duplicateOwner(); as duplicate) {
           <div class="duplicate" role="alert">
             Ya existe {{ duplicate.nombre }} {{ duplicate.apellidos }} con esos datos.
-            <button type="button" (click)="existingOwnerMode.set(true); selectOwner(duplicate)">Usar este cliente</button>
+            <button type="button" (click)="existingOwnerMode.set(true); selectOwner(duplicate)">Usar este tutor</button>
           </div>
         }
       }
       @if (attemptedSave() && existingOwnerMode() && !selectedOwner()) {
-        <small class="field-error">Selecciona un propietario existente o crea uno nuevo.</small>
+        <small class="field-error">Selecciona un tutor existente o crea uno nuevo.</small>
       }
     </section>
 
@@ -180,22 +180,8 @@
       <fieldset class="flags">
         <legend>Banderas clínicas rápidas</legend>
         <label><input formControlName="alergias" type="checkbox">Alergias</label>
-        @if (patientForm.controls.alergias.value) {
-          <label class="wide">Especificar alergia(s)
-            <input formControlName="detalleAlergias" maxlength="255"
-              placeholder="Ej. Alergia a penicilina, pollo, picadura de pulga...">
-            <small>Recomendado si se conoce.</small>
-          </label>
-        }
         <label><input formControlName="manejoNervioso" type="checkbox">Manejo nervioso</label>
         <label><input formControlName="patologiaCronica" type="checkbox">Patología crónica</label>
-        @if (patientForm.controls.patologiaCronica.value) {
-          <label class="wide">Especificar patología crónica
-            <input formControlName="detallePatologia" maxlength="255"
-              placeholder="Ej. Insuficiencia renal, diabetes, cardiopatía...">
-            <small>Recomendado si se conoce.</small>
-          </label>
-        }
         <label class="wide">Nota breve
           <textarea formControlName="notaBanderas" rows="3"></textarea>
         </label>
