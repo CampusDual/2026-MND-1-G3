@@ -57,7 +57,7 @@ export class GanaderiaDirectorioComponent {
   ];
   readonly createForm = this.fb.group({
     name: this.fb.control('', [Validators.required, Validators.maxLength(120)]),
-    regaCode: this.fb.control('', [Validators.required, Validators.maxLength(30)]),
+    regaCode: this.fb.control('', [Validators.required, Validators.pattern(/^ES\d{10,12}$/)]),
     mainSpecies: this.fb.control<GanaderiaSpecies>('VACUNO_LECHE', [Validators.required]),
     municipality: this.fb.control('', [Validators.maxLength(160)]),
     managerName: this.fb.control('', [Validators.maxLength(120)]),

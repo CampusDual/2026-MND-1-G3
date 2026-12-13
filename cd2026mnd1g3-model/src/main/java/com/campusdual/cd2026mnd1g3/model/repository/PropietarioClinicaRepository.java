@@ -28,4 +28,19 @@ public interface PropietarioClinicaRepository extends JpaRepository<PropietarioC
     List<PropietarioClinicaEntity> searchByTerm(
             @Param("clinicaId") Long clinicaId,
             @Param("termino") String termino);
+
+    @Query("""
+            SELECT owner FROM PropietarioClinicaEntity owner
+            WHERE owner.clinicaId = :clinicaId
+              AND owner.activo = true
+              AND (:termino = ''
+                   OR LOWER(owner.nombreNormalizado) LIKE CONCAT('%', :termino, '%')
+                   OR owner.telefono LIKE CONCAT('%', :termino, '%')
+                   OR LOWER(COALESCE(owner.dniNif, '')) LIKE CONCAT('%', :termino, '%')
+                   OR LOWER(COALESCE(owner.email, '')) LIKE CONCAT('%', :termino, '%'))
+            """)
+    Page<PropietarioClinicaEntity> searchDirectory(
+            @Param("clinicaId") Long clinicaId,
+            @Param("termino") String termino,
+            Pageable pageable);
 }

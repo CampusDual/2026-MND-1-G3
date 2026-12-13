@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideBell, LucideCalendarDays, LucideChevronDown, LucideDownload, LucidePackage,
@@ -40,6 +41,7 @@ export class ClinicaShellComponent {
   private readonly router = inject(Router);
   private readonly avisos = inject(AvisoClinicoService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
 
   readonly sidebarCollapsed = signal(false);
   readonly mobileDrawerOpen = signal(false);
@@ -60,6 +62,7 @@ export class ClinicaShellComponent {
   }).format(new Date()).replace(/^./u, letter => letter.toLocaleUpperCase('es-ES'));
 
   constructor() {
+    this.useVetoraFavicon();
     this.avisos.changes.pipe(
       startWith(undefined),
       switchMap(() => this.avisos.countPendingToday().pipe(catchError(error => {
@@ -84,6 +87,20 @@ export class ClinicaShellComponent {
       return;
     }
     this.sidebarCollapsed.update(collapsed => !collapsed);
+  }
+
+  /** La pestaña del navegador muestra el icono de Vetora solo dentro de la clínica; al salir se restaura el original. */
+  private useVetoraFavicon(): void {
+    const link = this.document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+    if (!link) return;
+    const href = link.getAttribute('href') ?? '';
+    const type = link.getAttribute('type');
+    link.setAttribute('href', 'brand/vetora-icon.png');
+    link.setAttribute('type', 'image/png');
+    this.destroyRef.onDestroy(() => {
+      link.setAttribute('href', href);
+      if (type) link.setAttribute('type', type); else link.removeAttribute('type');
+    });
   }
 
   closeDrawer(): void {

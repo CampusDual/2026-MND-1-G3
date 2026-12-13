@@ -72,23 +72,24 @@ class ClinicOwnerAndPrescriptionTest {
     void rechazaCitasImposiblesYOcultaLasDeUnFallecido() {
         assertThrows(IllegalArgumentException.class, () -> appointments.create(CLINIC_ID,
                 new CitaClinicaRequestDto(patientId, "Ayer", LocalDateTime.now().minusDays(1), null, null,
-                        "SCHEDULED", null)));
+                        "SCHEDULED", null, null)));
         assertThrows(IllegalArgumentException.class, () -> appointments.create(CLINIC_ID,
                 new CitaClinicaRequestDto(patientId, "Futura", LocalDateTime.now().plusDays(1), null, null,
-                        "COMPLETED", null)));
+                        "COMPLETED", null, null)));
         appointments.create(CLINIC_ID, request(null));
 
         patientService.markDeceased(CLINIC_ID, patientId, true);
 
         assertEquals(0, appointments.find(CLINIC_ID, java.time.LocalDate.now(),
                 java.time.LocalDate.now().plusDays(3)).size());
+        assertEquals(0, appointments.findByPatient(CLINIC_ID, patientId).size());
     }
 
     @Test
     void anularUnaConsultaRecuperaElPesoAnterior() {
         jdbcTemplate.update("UPDATE pacientes_mascotas SET peso_inicial = 4.8 WHERE id = ?", patientId);
         Long id = consultations.createSoapConsultation(CLINIC_ID, patientId,
-                new CreateConsultaSoapRequestDto(null, new java.math.BigDecimal("6"), "x", null, null, null)).id();
+                new CreateConsultaSoapRequestDto(null, new java.math.BigDecimal("6"), "x", null, null, null, null)).id();
 
         consultations.deleteSoapConsultation(CLINIC_ID, patientId, id);
         entityManager.flush();
@@ -100,7 +101,7 @@ class ClinicOwnerAndPrescriptionTest {
 
     private CitaClinicaRequestDto request(Long vetId) {
         return new CitaClinicaRequestDto(patientId, "Control", LocalDateTime.now().plusDays(1), null, null,
-                "SCHEDULED", vetId);
+                "SCHEDULED", vetId, null);
     }
 
     @Test

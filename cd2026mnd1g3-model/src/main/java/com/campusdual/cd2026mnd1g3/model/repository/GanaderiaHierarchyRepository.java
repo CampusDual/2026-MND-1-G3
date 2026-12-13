@@ -21,25 +21,38 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
     List<Object[]> headsByFarm(@Param("clinicaId") Long clinicaId);
 
     @Query("""
-            select coalesce(a.subtipo, 'Sin clasificar'),
+            select coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar'),
                    coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
             where a.clinicaId = :clinicaId
               and a.farm.id = :farmId
-            group by coalesce(a.subtipo, 'Sin clasificar')
-            order by coalesce(a.subtipo, 'Sin clasificar') asc
+            group by coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar')
+            order by coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar') asc
             """)
     List<Object[]> headsBySubtype(@Param("clinicaId") Long clinicaId,
                                   @Param("farmId") Long farmId);
 
+    /** Reparto por subtipo de varias explotaciones a la vez (el directorio no hace una consulta por finca). */
     @Query("""
-            select coalesce(a.ubicacion, 'Sin ubicacion'),
+            select a.farm.id, coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar'),
+                   coalesce(sum(a.cantidadCabezas), 0)
+            from AnimalEntity a
+            where a.clinicaId = :clinicaId
+              and a.farm.id in :farmIds
+            group by a.farm.id, coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar')
+            order by coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar') asc
+            """)
+    List<Object[]> headsBySubtypeForFarms(@Param("clinicaId") Long clinicaId,
+                                          @Param("farmIds") java.util.Collection<Long> farmIds);
+
+    @Query("""
+            select coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación'),
                    coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
             where a.clinicaId = :clinicaId
               and a.farm.id = :farmId
-            group by coalesce(a.ubicacion, 'Sin ubicacion')
-            order by coalesce(a.ubicacion, 'Sin ubicacion') asc
+            group by coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación')
+            order by coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación') asc
             """)
     List<Object[]> headsByLocation(@Param("clinicaId") Long clinicaId,
                                    @Param("farmId") Long farmId);
@@ -61,9 +74,9 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
             where a.clinicaId = :clinicaId
               and a.farm.id = :farmId
               and (:type <> 'SUBTIPO'
-                   or coalesce(a.subtipo, 'Sin clasificar') = :groupId)
+                   or coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar') = :groupId)
               and (:type <> 'UBICACION'
-                   or coalesce(a.ubicacion, 'Sin ubicacion') = :groupId)
+                   or coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación') = :groupId)
               and (:search is null
                    or lower(coalesce(a.earTag, '')) like lower(concat('%', :search, '%'))
                    or lower(coalesce(a.name, '')) like lower(concat('%', :search, '%'))

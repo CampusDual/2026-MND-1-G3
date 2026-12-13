@@ -1,28 +1,35 @@
 package com.campusdual.cd2026mnd1g3.model.service;
 
+import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.ProtocolEventDto;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoSanitario;
 import com.campusdual.cd2026mnd1g3.api.enums.EventStatus;
+import com.campusdual.cd2026mnd1g3.api.enums.EventType;
+import com.campusdual.cd2026mnd1g3.api.enums.TipoMovimiento;
 import com.campusdual.cd2026mnd1g3.model.entity.AnimalEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.FarmEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.ProtocolEventEntity;
+import com.campusdual.cd2026mnd1g3.model.event.EstadoSanitarioCambiadoEvent;
+import com.campusdual.cd2026mnd1g3.model.event.ProtocoloRegistradoEvent;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
 import com.campusdual.cd2026mnd1g3.model.repository.AnimalRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.FarmRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.ProtocolEventRepository;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.context.ApplicationEventPublisher;
-import com.campusdual.cd2026mnd1g3.model.event.EstadoSanitarioCambiadoEvent;
-import com.campusdual.cd2026mnd1g3.model.event.ProtocoloRegistradoEvent;
-import com.campusdual.cd2026mnd1g3.api.enums.TipoMovimiento;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 /**
  * Motor de protocolos sanitarios cíclicos y sus avisos ganaderos.
+ *
+ * <p>Toda la lógica de efectos (retirada, estado, ciclo siguiente, avisos) vive aquí para que el
+ * registro individual y el masivo se comporten igual.
  */
 @Service
 @Transactional
@@ -46,63 +53,117 @@ public class ProtocoloCiclicoService {
         this.inventarioService = inventarioService;
     }
 
-    public ProtocolEventDto registrarProtocolo(ProtocolEventDto dto) {
-        validate(dto);
-        FarmEntity farm = farmRepository.findById(dto.getFarmId())
-                .orElseThrow(() -> new ResourceNotFoundException("Explotacion", dto.getFarmId()));
-        AnimalEntity animal = dto.getAnimalId() == null ? null : animalRepository.findById(dto.getAnimalId())
-                .orElseThrow(() -> new ResourceNotFoundException("Animal", dto.getAnimalId()));
+    /** Registra un protocolo de un animal o de toda la explotación. */
+    public ProtocolEventDto registrarProtocolo(Long clinicaId, ProtocolEventDto dto) {
+        validate(dto.getEventType(), dto.getTitle(), dto.getApplicationDate(), dto.getWithdrawalDays(),
+                dto.getWithdrawalEndDate(), dto.getNextCycleDays(), dto.getMedication());
+        if (dto.getFarmId() == null) {
+            throw new IllegalArgumentException("La explotación es obligatoria");
+        }
+        FarmEntity farm = farmDeClinica(clinicaId, dto.getFarmId());
+        AnimalEntity animal = dto.getAnimalId() == null ? null : animalDeExplotacion(farm, dto.getAnimalId());
 
-        ProtocolEventEntity event = new ProtocolEventEntity();
-        event.setEventType(dto.getEventType());
-        event.setTitle(dto.getTitle().trim());
-        event.setMedication(trimMedication(dto.getMedication()));
-        event.setApplicationDate(dto.getApplicationDate());
-        event.setWithdrawalDays(dto.getWithdrawalDays());
-        event.setWithdrawalEndDate(dto.getWithdrawalDays() > 0
-                ? dto.getApplicationDate().plusDays(dto.getWithdrawalDays()) : null);
-        event.setNextCycleDays(dto.getNextCycleDays() == null ? 0 : dto.getNextCycleDays());
-        event.setNextReminderDays(dto.getNextReminderDays());
-        event.setStatus(dto.getStatus() == null ? EventStatus.PROGRAMADO : dto.getStatus());
-        event.setAnimal(animal);
-        event.setFarm(farm);
-        ProtocolEventEntity saved = eventRepository.save(event);
-        Long clinicaId = farm.getClinicaId();
+        ProtocolEventEntity saved = crearEvento(farm, animal, dto.getEventType(), dto.getTitle(),
+                dto.getMedication(), dto.getApplicationDate(), dto.getWithdrawalDays(),
+                dto.getWithdrawalEndDate(), dto.getNextCycleDays(), dto.getNextReminderDays());
         if (dto.getLoteStockId() != null && dto.getCantidadUsada() != null
                 && dto.getCantidadUsada() > 0) {
             inventarioService.registrarSalida(clinicaId, dto.getLoteStockId(), dto.getCantidadUsada(),
                     TipoMovimiento.SALIDA_GANADERIA, null, animal == null ? null : animal.getId(),
                     farm.getId(), saved.getId());
         }
-        eventPublisher.publishEvent(new ProtocoloRegistradoEvent(saved.getId(), clinicaId,
-                farm.getId(), animal == null ? null : animal.getId(), saved.getTitle(),
-                saved.getWithdrawalDays() > 0,
-                saved.getApplicationDate().atStartOfDay()));
-
-        if (saved.getWithdrawalDays() > 0 && animal != null) {
-            animal.setFechaFinRetirada(saved.getWithdrawalEndDate());
-            animal.setEstadoSanitario(EstadoSanitario.EN_RETIRADA_MEDICAMENTO);
-            animalRepository.save(animal);
-        }
-        if (saved.getNextCycleDays() > 0) {
-            ProtocolEventEntity next = createNextCycle(saved);
-            eventRepository.save(next);
-        }
+        publicarRegistro(clinicaId, farm, saved, animal == null ? null : animal.getId(), null, true);
         return toDto(saved);
     }
 
-    public void actualizarEstadoSanitario(Long animalId, EstadoSanitario nuevoEstado, String notas) {
-        if (animalId == null || animalId <= 0 || nuevoEstado == null) {
+    /** Registra el mismo protocolo en varios animales con una sola alerta resumen. */
+    public int registrarProtocoloMasivo(Long clinicaId, Long farmId,
+                                        GanaderiaProtocoloMasivoRequestDto request) {
+        if (request == null || request.animalIds() == null || request.animalIds().isEmpty()) {
+            throw new IllegalArgumentException("Debe seleccionar al menos un animal");
+        }
+        validate(request.eventType(), request.title(), request.applicationDate(), request.withdrawalDays(),
+                request.withdrawalEndDate(), request.nextCycleDays(), request.medication());
+        FarmEntity farm = farmDeClinica(clinicaId, farmId);
+        List<AnimalEntity> animales = new LinkedHashSet<>(request.animalIds()).stream()
+                .map(id -> animalDeExplotacion(farm, id)).toList();
+
+        ProtocolEventEntity ultimo = null;
+        for (AnimalEntity animal : animales) {
+            ultimo = crearEvento(farm, animal, request.eventType(), request.title(), request.medication(),
+                    request.applicationDate(), request.withdrawalDays(), request.withdrawalEndDate(),
+                    request.nextCycleDays(), null);
+        }
+        boolean uno = animales.size() == 1;
+        publicarRegistro(clinicaId, farm, ultimo, uno ? animales.get(0).getId() : null,
+                uno ? null : animales.size() + " animales", true);
+        return animales.size();
+    }
+
+    /** Marca como aplicado un protocolo programado y, si lleva retirada, la empieza hoy. */
+    public ProtocolEventDto marcarAplicado(Long clinicaId, Long eventId) {
+        ProtocolEventEntity event = eventRepository.findById(eventId)
+                .filter(candidate -> candidate.getFarm().getClinicaId().equals(clinicaId))
+                .orElseThrow(() -> new ResourceNotFoundException("Protocolo", eventId));
+        if (event.getStatus() == EventStatus.APLICADO) {
+            return toDto(event);
+        }
+        event.setStatus(EventStatus.APLICADO);
+        if (event.getWithdrawalDays() > 0) {
+            event.setWithdrawalEndDate(LocalDate.now().plusDays(event.getWithdrawalDays()));
+        }
+        eventRepository.save(event);
+        aplicarRetirada(event);
+        // El aviso de registro ya salió al crearlo: ahora solo puede nacer el de fin de retirada.
+        publicarRegistro(clinicaId, event.getFarm(), event,
+                event.getAnimal() == null ? null : event.getAnimal().getId(), null, false);
+        return toDto(event);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProtocolEventDto> findByClinica(Long clinicaId, Long farmId) {
+        return eventRepository.findByClinica(clinicaId, farmId).stream().map(this::toDto).toList();
+    }
+
+    public void actualizarEstadoSanitario(Long clinicaId, Long animalId, EstadoSanitario nuevoEstado,
+                                          String notas) {
+        if (animalId == null || nuevoEstado == null) {
             throw new IllegalArgumentException("El animal y el estado sanitario son obligatorios");
         }
         AnimalEntity animal = animalRepository.findById(animalId)
+                .filter(candidate -> candidate.getFarm().getClinicaId().equals(clinicaId))
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
+        if (notas != null) {
+            animal.setNotas(notas.isBlank() ? null : notas.trim());
+        }
+        cambiarEstado(animal, nuevoEstado, null);
+    }
+
+    /**
+     * Cambia el estado de un animal manteniendo coherente la fecha de fin de retirada y avisando
+     * si pasa a enfermo. Es la única vía de cambio de estado para el cambio masivo y el individual.
+     *
+     * @param finRetirada fin de retirada a registrar si el nuevo estado es EN_RETIRADA_MEDICAMENTO
+     */
+    public void cambiarEstado(AnimalEntity animal, EstadoSanitario nuevoEstado, LocalDate finRetirada) {
+        if (finRetirada != null && finRetirada.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("El fin de la retirada no puede ser anterior a hoy");
+        }
+        EstadoSanitario anterior = animal.getEstadoSanitario();
         animal.setEstadoSanitario(nuevoEstado);
-        animal.setNotas(notas);
+        if (nuevoEstado == EstadoSanitario.EN_RETIRADA_MEDICAMENTO) {
+            if (finRetirada != null) {
+                animal.setFechaFinRetirada(finRetirada);
+            }
+        } else if (nuevoEstado == EstadoSanitario.SANO) {
+            animal.setFechaFinRetirada(null);
+        }
         animalRepository.save(animal);
-        eventPublisher.publishEvent(new EstadoSanitarioCambiadoEvent(
-                animal.getFarm().getClinicaId(), animal.getFarm().getId(), animal.getId(),
-                nuevoEstado, notas));
+        if (nuevoEstado == EstadoSanitario.ENFERMO && anterior != EstadoSanitario.ENFERMO) {
+            eventPublisher.publishEvent(new EstadoSanitarioCambiadoEvent(
+                    animal.getFarm().getClinicaId(), animal.getFarm().getId(), animal.getId(),
+                    nuevoEstado, animal.getNotas()));
+        }
     }
 
     @Scheduled(cron = "0 0 8 * * ?")
@@ -116,16 +177,82 @@ public class ProtocoloCiclicoService {
                 .forEach(event -> eventPublisher.publishEvent(new ProtocoloRegistradoEvent(
                         event.getId(), event.getFarm().getClinicaId(), event.getFarm().getId(),
                         event.getAnimal() == null ? null : event.getAnimal().getId(),
-                        event.getTitle(), event.getWithdrawalDays() > 0, LocalDateTime.now())));
-        animalRepository.findByFechaFinRetiradaLessThanEqualAndEstadoSanitario(
-                        today, EstadoSanitario.EN_RETIRADA_MEDICAMENTO).forEach(animal -> {
-            animal.setEstadoSanitario(EstadoSanitario.SANO);
+                        event.getTitle(), null, LocalDateTime.now(), null, true)));
+        // Los que ya pasaron sin marcarse como aplicados quedan vencidos (siguen contando como pendientes).
+        eventRepository.findByApplicationDateBeforeAndStatus(today, EventStatus.PROGRAMADO)
+                .forEach(event -> event.setStatus(EventStatus.VENCIDO));
+        animalRepository.findByFechaFinRetiradaLessThanEqual(today).forEach(animal -> {
+            boolean liberar = animal.getEstadoSanitario() == EstadoSanitario.EN_RETIRADA_MEDICAMENTO;
             animal.setFechaFinRetirada(null);
+            if (liberar) {
+                animal.setEstadoSanitario(EstadoSanitario.SANO);
+            }
             animalRepository.save(animal);
-            eventPublisher.publishEvent(new EstadoSanitarioCambiadoEvent(
-                    animal.getFarm().getClinicaId(), animal.getFarm().getId(), animal.getId(),
-                    EstadoSanitario.SANO, "Finaliza la retirada sanitaria"));
+            if (liberar) {
+                eventPublisher.publishEvent(new EstadoSanitarioCambiadoEvent(
+                        animal.getFarm().getClinicaId(), animal.getFarm().getId(), animal.getId(),
+                        EstadoSanitario.SANO, "Finaliza la retirada sanitaria"));
+            }
         });
+        inventarioService.revisarCaducidades();
+    }
+
+    private ProtocolEventEntity crearEvento(FarmEntity farm, AnimalEntity animal, EventType type,
+                                            String title, String medication, LocalDate applicationDate,
+                                            int withdrawalDays, LocalDate withdrawalEndDate,
+                                            Integer nextCycleDays, Integer nextReminderDays) {
+        ProtocolEventEntity event = new ProtocolEventEntity();
+        event.setEventType(type);
+        event.setTitle(title.trim());
+        event.setMedication(medication == null || medication.isBlank() ? null : medication.trim());
+        event.setApplicationDate(applicationDate);
+        event.setWithdrawalDays(withdrawalDays);
+        event.setWithdrawalEndDate(withdrawalEndDate != null ? withdrawalEndDate
+                : withdrawalDays > 0 ? applicationDate.plusDays(withdrawalDays) : null);
+        event.setNextCycleDays(nextCycleDays == null ? 0 : nextCycleDays);
+        event.setNextReminderDays(nextReminderDays);
+        // Lo que ya ocurrió se registra como aplicado; solo lo futuro queda programado.
+        event.setStatus(applicationDate.isAfter(LocalDate.now()) ? EventStatus.PROGRAMADO : EventStatus.APLICADO);
+        event.setAnimal(animal);
+        event.setFarm(farm);
+        ProtocolEventEntity saved = eventRepository.save(event);
+        if (saved.getNextCycleDays() > 0) {
+            eventRepository.save(createNextCycle(saved));
+        }
+        aplicarRetirada(saved);
+        return saved;
+    }
+
+    /** Empieza la retirada si el protocolo ya se aplicó y su fin aún no ha llegado. */
+    private void aplicarRetirada(ProtocolEventEntity event) {
+        LocalDate fin = event.getWithdrawalEndDate();
+        if (event.getStatus() != EventStatus.APLICADO || fin == null || !fin.isAfter(LocalDate.now())) {
+            return;
+        }
+        List<AnimalEntity> animales = event.getAnimal() != null
+                ? List.of(event.getAnimal())
+                : animalRepository.findByFarmId(event.getFarm().getId());
+        for (AnimalEntity animal : animales) {
+            // Nunca se acorta una retirada vigente: manda el fin más lejano.
+            if (animal.getFechaFinRetirada() == null || fin.isAfter(animal.getFechaFinRetirada())) {
+                animal.setFechaFinRetirada(fin);
+            }
+            if (animal.getEstadoSanitario() != EstadoSanitario.CUARENTENA) {
+                animal.setEstadoSanitario(EstadoSanitario.EN_RETIRADA_MEDICAMENTO);
+            }
+            animalRepository.save(animal);
+        }
+    }
+
+    private void publicarRegistro(Long clinicaId, FarmEntity farm, ProtocolEventEntity event,
+                                  Long animalId, String sujeto, boolean avisarRegistro) {
+        LocalDate fin = event.getStatus() == EventStatus.APLICADO
+                && event.getWithdrawalEndDate() != null
+                && event.getWithdrawalEndDate().isAfter(LocalDate.now())
+                ? event.getWithdrawalEndDate() : null;
+        eventPublisher.publishEvent(new ProtocoloRegistradoEvent(event.getId(), clinicaId, farm.getId(),
+                animalId, avisarRegistro ? event.getTitle() : null, fin,
+                event.getApplicationDate().atStartOfDay(), sujeto, false));
     }
 
     private ProtocolEventEntity createNextCycle(ProtocolEventEntity source) {
@@ -142,26 +269,40 @@ public class ProtocoloCiclicoService {
         return next;
     }
 
-    private Long findEventIdForAlert(AnimalEntity animal) {
-        return eventRepository.findByFarmIdOrderByApplicationDateAsc(animal.getFarm().getId()).stream()
-                .filter(event -> event.getAnimal() != null && event.getAnimal().getId().equals(animal.getId()))
-                .map(ProtocolEventEntity::getId)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("El animal no tiene eventos de protocolo"));
+    private FarmEntity farmDeClinica(Long clinicaId, Long farmId) {
+        return farmRepository.findById(farmId)
+                .filter(farm -> farm.getClinicaId().equals(clinicaId))
+                .orElseThrow(() -> new ResourceNotFoundException("Explotacion", farmId));
     }
 
-    private void validate(ProtocolEventDto dto) {
-        if (dto == null || dto.getEventType() == null || dto.getTitle() == null || dto.getTitle().isBlank()
-                || dto.getApplicationDate() == null || dto.getWithdrawalDays() == null
-                || dto.getWithdrawalDays() < 0 || dto.getFarmId() == null
-                || (dto.getNextCycleDays() != null && dto.getNextCycleDays() < 0)
-                || (dto.getMedication() != null && dto.getMedication().trim().length() > 120)) {
+    private AnimalEntity animalDeExplotacion(FarmEntity farm, Long animalId) {
+        return animalRepository.findById(animalId)
+                .filter(animal -> animal.getFarm().getId().equals(farm.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
+    }
+
+    private void validate(EventType type, String title, LocalDate applicationDate, Integer withdrawalDays,
+                          LocalDate withdrawalEndDate, Integer nextCycleDays, String medication) {
+        if (type == null || title == null || title.isBlank() || applicationDate == null
+                || withdrawalDays == null || withdrawalDays < 0) {
             throw new IllegalArgumentException("Los datos del protocolo son invalidos");
         }
-    }
-
-    private String trimMedication(String medication) {
-        return medication == null || medication.isBlank() ? null : medication.trim();
+        if (title.trim().length() > 150) {
+            throw new IllegalArgumentException("El título no puede superar 150 caracteres");
+        }
+        if (medication != null && medication.trim().length() > 120) {
+            throw new IllegalArgumentException("El medicamento no puede superar 120 caracteres");
+        }
+        if (nextCycleDays != null && nextCycleDays < 0) {
+            throw new IllegalArgumentException("Los días del próximo ciclo no pueden ser negativos");
+        }
+        if (withdrawalEndDate != null && withdrawalEndDate.isBefore(applicationDate)) {
+            throw new IllegalArgumentException("El fin de la retirada no puede ser anterior a la aplicación");
+        }
+        if (applicationDate.isBefore(LocalDate.now().minusYears(1))
+                || applicationDate.isAfter(LocalDate.now().plusYears(2))) {
+            throw new IllegalArgumentException("La fecha de aplicación está fuera de un rango razonable");
+        }
     }
 
     private ProtocolEventDto toDto(ProtocolEventEntity event) {
@@ -171,6 +312,7 @@ public class ProtocoloCiclicoService {
                 event.getAnimal() == null ? null : event.getAnimal().getId(), event.getFarm().getId());
         dto.setMedication(event.getMedication());
         dto.setNextCycleDays(event.getNextCycleDays());
+        dto.setAnimalEarTag(event.getAnimal() == null ? null : event.getAnimal().getEarTag());
         return dto;
     }
 }

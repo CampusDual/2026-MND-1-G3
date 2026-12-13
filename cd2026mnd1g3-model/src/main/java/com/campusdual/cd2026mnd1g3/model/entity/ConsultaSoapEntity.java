@@ -40,7 +40,7 @@ public class ConsultaSoapEntity {
     @Column(name = "consultation_date", nullable = false)
     private LocalDateTime consultationDate;
 
-    @Column(name = "weight_kg", precision = 6, scale = 2)
+    @Column(name = "weight_kg", precision = 8, scale = 3)
     private BigDecimal weightKg;
 
     @Column(length = 2000)
@@ -54,6 +54,14 @@ public class ConsultaSoapEntity {
 
     @Column(name = "plan", length = 2000)
     private String plan;
+
+    /** Cita atendida en esta consulta, si la consulta nació de una. */
+    @Column(name = "cita_id")
+    private Long citaId;
+
+    /** Motivo de esa cita, copiado al guardar la consulta (no se edita después). */
+    @Column(length = 150)
+    private String motivo;
 
     @Column(nullable = false)
     private boolean deleted;
@@ -90,6 +98,10 @@ public class ConsultaSoapEntity {
     public void setPlan(String plan) { this.plan = plan; }
     public Double getPreviousWeight() { return previousWeight; }
     public void setPreviousWeight(Double previousWeight) { this.previousWeight = previousWeight; }
+    public Long getCitaId() { return citaId; }
+    public void setCitaId(Long citaId) { this.citaId = citaId; }
+    public String getMotivo() { return motivo; }
+    public void setMotivo(String motivo) { this.motivo = motivo; }
     public boolean isDeleted() { return deleted; }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
     public LocalDateTime getDeletedAt() { return deletedAt; }

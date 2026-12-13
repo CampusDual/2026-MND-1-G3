@@ -32,7 +32,7 @@ class ClinicaConsultaSoapServiceImplTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final ClinicaConsultaServiceImpl service = new ClinicaConsultaServiceImpl(
             pacienteRepository,
-            soapRepository, userRepository);
+            soapRepository, userRepository, mock(com.campusdual.cd2026mnd1g3.api.service.CitaClinicaService.class));
 
     @Test
     void creaConsultaSoapYActualizaElPesoDelPacienteEnLaMismaOperacion() {
@@ -51,7 +51,7 @@ class ClinicaConsultaSoapServiceImplTest {
 
         ConsultaSoapDto response = service.createSoapConsultation(7L, 41L,
                 new CreateConsultaSoapRequestDto(
-                        null, new BigDecimal("16.20"), "Tos", null, null, "Revisión"));
+                        null, new BigDecimal("16.20"), "Tos", null, null, "Revisión", null));
 
         assertEquals(82L, response.id());
         assertEquals(41L, response.patientId());
@@ -64,10 +64,29 @@ class ClinicaConsultaSoapServiceImplTest {
     }
 
     @Test
+    void enAvesElPesoDeLaConsultaSeGuardaEnGramosYLaUnidadNoCambia() {
+        PacienteClinicaEntity patient = new PacienteClinicaEntity();
+        patient.setId(41L);
+        patient.setClinicaId(7L);
+        patient.setEspecie(com.campusdual.cd2026mnd1g3.api.enums.EspecieMascota.PAJARO);
+        patient.setPesoInicial(30.0);
+        patient.setUnidadPeso("g");
+        when(pacienteRepository.findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(41L, 7L))
+                .thenReturn(Optional.of(patient));
+        when(soapRepository.save(any(ConsultaSoapEntity.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.createSoapConsultation(7L, 41L, new CreateConsultaSoapRequestDto(
+                null, new BigDecimal("0.035"), "Revisión", null, null, null, null));
+
+        assertEquals(35.0, patient.getPesoInicial(), 0.0001);
+        assertEquals("g", patient.getUnidadPeso());
+    }
+
+    @Test
     void rechazaConsultaSinContenidoSoapAntesDePersistir() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.createSoapConsultation(7L, 41L,
-                        new CreateConsultaSoapRequestDto(null, null, "  ", null, null, null)));
+                        new CreateConsultaSoapRequestDto(null, null, "  ", null, null, null, null)));
 
         verify(soapRepository, never()).save(any(ConsultaSoapEntity.class));
     }
@@ -77,7 +96,7 @@ class ClinicaConsultaSoapServiceImplTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.createSoapConsultation(7L, 41L,
                         new CreateConsultaSoapRequestDto(
-                                null, BigDecimal.ZERO, "Consulta", null, null, null)));
+                                null, BigDecimal.ZERO, "Consulta", null, null, null, null)));
 
         verify(soapRepository, never()).save(any(ConsultaSoapEntity.class));
     }

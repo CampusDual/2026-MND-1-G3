@@ -102,9 +102,9 @@ class ClinicaSoftDeleteIntegrationTest {
         assertEquals(1, pacienteRepository.countVisiblePatients(CLINIC_ID));
         assertEquals(0, pacienteRepository.countDeceasedPatients(CLINIC_ID));
         assertTrue(soapRepository.findPatientConsultations(CLINIC_ID, firstPatientId).isEmpty());
-        assertEquals(0L, avisoRepository.countPendingByClinicAndDate(
-                CLINIC_ID, LocalDate.now().plusDays(2),
-                List.of(EstadoAvisoClinico.PENDIENTE)));
+        assertEquals(0L, queryLong(
+                "SELECT COUNT(*) FROM avisos_clinicos WHERE paciente_id = ? AND estado = 'PENDIENTE'",
+                firstPatientId));
 
         insertPatient("Nube nueva", "941000000000001", null);
         assertEquals(1, queryLong(

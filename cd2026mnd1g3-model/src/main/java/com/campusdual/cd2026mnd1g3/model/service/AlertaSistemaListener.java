@@ -12,41 +12,64 @@ import com.campusdual.cd2026mnd1g3.model.repository.AlertaSistemaRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
+import com.campusdual.cd2026mnd1g3.model.repository.AnimalRepository;
+import java.time.format.DateTimeFormatter;
 
 import java.time.LocalDateTime;
 
 @Component
 public class AlertaSistemaListener {
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final AlertaSistemaRepository repository;
+    private final AnimalRepository animalRepository;
     private final ApplicationEventPublisher eventPublisher;
 
-    public AlertaSistemaListener(AlertaSistemaRepository repository, ApplicationEventPublisher eventPublisher) {
+    public AlertaSistemaListener(AlertaSistemaRepository repository, AnimalRepository animalRepository,
+                                 ApplicationEventPublisher eventPublisher) {
         this.repository = repository;
+        this.animalRepository = animalRepository;
         this.eventPublisher = eventPublisher;
     }
 
+    // REQUIRES_NEW: en AFTER_COMMIT la transacción original ya está cerrada y lo que se guarde
+    // uniéndose a ella no se confirma nunca (las alertas se perdían en silencio).
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onProtocoloRegistrado(ProtocoloRegistradoEvent event) {
-        if (event.conRetirada()) {
+        String sujeto = event.sujeto() != null ? event.sujeto() : sujeto(event.animalId());
+        if (!event.recordatorio() && event.fechaFinRetirada() != null) {
             saveAndPublish(event.clinicaId(), DestinatarioRol.FARM_MANAGER, TipoAlerta.FIN_RETIRADA_MEDICAMENTO,
-                    "Fin de retirada de medicamento", "Finaliza la retirada para el animal " + event.animalId(),
-                    event.fechaProgramada(), event.explotacionId(), event.animalId());
+                    "Fin de retirada de medicamento",
+                    "Finaliza la retirada · " + sujeto + " · " + event.fechaFinRetirada().format(FECHA),
+                    event.fechaFinRetirada().atStartOfDay(), event.explotacionId(), event.animalId());
         }
         if (event.titulo() != null) {
             saveAndPublish(event.clinicaId(), DestinatarioRol.VETERINARIAN, TipoAlerta.RECORDATORIO_CICLICO,
-                    "Protocolo registrado", event.titulo(), event.fechaProgramada(),
+                    event.recordatorio() ? "Protocolo para hoy" : "Protocolo registrado",
+                    event.titulo() + " · " + sujeto, event.fechaProgramada(),
                     event.explotacionId(), event.animalId());
         }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onEstadoSanitarioCambiado(EstadoSanitarioCambiadoEvent event) {
         if (event.nuevoEstado() == EstadoSanitario.ENFERMO) {
             saveAndPublish(event.clinicaId(), DestinatarioRol.VETERINARIAN, TipoAlerta.URGENCIA_ANIMAL_ENFERMO,
-                    "Urgencia sanitaria", "El animal " + event.animalId() + " ha sido informado como enfermo.",
+                    "Urgencia sanitaria", "Informado como enfermo · " + sujeto(event.animalId()),
                     LocalDateTime.now(), event.explotacionId(), event.animalId());
         }
+    }
+
+    private String sujeto(Long animalId) {
+        if (animalId == null) return "toda la explotación";
+        return animalRepository.findById(animalId)
+                .map(animal -> "animal " + animal.getEarTag())
+                .orElse("animal " + animalId);
     }
 
     public void createStockAlert(Long clinicaId, Long explotacionId, Long animalId, String message) {
@@ -54,9 +77,26 @@ public class AlertaSistemaListener {
                 "Stock bajo", message, LocalDateTime.now(), explotacionId, animalId);
     }
 
+    /**
+     * Aviso de caducidad de un lote. Se crea una sola vez por lote y tipo: la revisión diaria pasa cada
+     * día por los mismos lotes y, sin esto, repetiría el aviso hasta que se agoten.
+     */
+    public void createCaducidadAlert(Long clinicaId, Long loteStockId, TipoAlerta tipo,
+                                     String titulo, String mensaje) {
+        if (repository.existsByTipoAlertaAndLoteStockId(tipo, loteStockId)) return;
+        saveAndPublish(clinicaId, DestinatarioRol.CLINIC_ADMIN, tipo, titulo, mensaje,
+                LocalDateTime.now(), null, null, loteStockId);
+    }
+
     private void saveAndPublish(Long clinicaId, DestinatarioRol rol, TipoAlerta tipo,
                                 String titulo, String mensaje, LocalDateTime fecha,
                                 Long explotacionId, Long animalId) {
+        saveAndPublish(clinicaId, rol, tipo, titulo, mensaje, fecha, explotacionId, animalId, null);
+    }
+
+    private void saveAndPublish(Long clinicaId, DestinatarioRol rol, TipoAlerta tipo,
+                                String titulo, String mensaje, LocalDateTime fecha,
+                                Long explotacionId, Long animalId, Long loteStockId) {
         AlertaSistemaEntity entity = new AlertaSistemaEntity();
         entity.setClinicaId(clinicaId);
         entity.setDestinatarioRol(rol);
@@ -66,6 +106,7 @@ public class AlertaSistemaListener {
         entity.setFechaProgramada(fecha);
         entity.setExplotacionId(explotacionId);
         entity.setAnimalId(animalId);
+        entity.setLoteStockId(loteStockId);
         AlertaSistemaEntity saved = repository.save(entity);
         AlertaSistemaDto dto = toDto(saved);
         eventPublisher.publishEvent(new AlertaSistemaCreadaEvent(dto));

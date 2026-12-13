@@ -5,7 +5,9 @@ import com.campusdual.cd2026mnd1g3.api.dto.AvisoClinicoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.CambioEstadoAvisoDto;
 import com.campusdual.cd2026mnd1g3.api.dto.ClinicDailyTaskCountDto;
 import com.campusdual.cd2026mnd1g3.api.dto.PageResponseDto;
-import com.campusdual.cd2026mnd1g3.api.enums.ClinicAlertStatus;
+import com.campusdual.cd2026mnd1g3.api.dto.AvisoResumenDto;
+import com.campusdual.cd2026mnd1g3.api.enums.CategoriaAvisoClinico;
+import com.campusdual.cd2026mnd1g3.api.enums.VistaAviso;
 import com.campusdual.cd2026mnd1g3.api.service.AvisoClinicoService;
 import com.campusdual.cd2026mnd1g3.ws.service.TenantContext;
 import jakarta.validation.Valid;
@@ -34,9 +36,18 @@ public class AvisoClinicoController {
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<PageResponseDto<AvisoClinicoDto>> findAvisos(
             @PageableDefault(size = 20) Pageable pageable,
-            @RequestParam(required = false) ClinicAlertStatus status) {
+            @RequestParam(defaultValue = "HOY") VistaAviso vista,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) CategoriaAvisoClinico categoria,
+            @RequestParam(required = false) Long pacienteId) {
         return ResponseEntity.ok(service.findAvisos(
-                tenantContext.getClinicaId(), pageable, status));
+                tenantContext.getClinicaId(), vista, search, categoria, pacienteId, pageable));
+    }
+
+    @GetMapping("/resumen")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<AvisoResumenDto> resumen() {
+        return ResponseEntity.ok(service.resumen(tenantContext.getClinicaId()));
     }
 
     @GetMapping("/summary")

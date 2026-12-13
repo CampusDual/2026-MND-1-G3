@@ -34,6 +34,8 @@ public class AlertaSistemaEntity {
     private Long explotacionId;
     @Column(name = "animal_id")
     private Long animalId;
+    @Column(name = "lote_stock_id")
+    private Long loteStockId;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -55,6 +57,8 @@ public class AlertaSistemaEntity {
     public void setConfirmadaPorGranja(boolean confirmadaPorGranja) { this.confirmadaPorGranja = confirmadaPorGranja; }
     public Long getExplotacionId() { return explotacionId; }
     public void setExplotacionId(Long explotacionId) { this.explotacionId = explotacionId; }
+    public Long getLoteStockId() { return loteStockId; }
+    public void setLoteStockId(Long loteStockId) { this.loteStockId = loteStockId; }
     public Long getAnimalId() { return animalId; }
     public void setAnimalId(Long animalId) { this.animalId = animalId; }
 }

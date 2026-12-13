@@ -34,6 +34,41 @@ public final class PacienteClinicaSpecifications {
                         "%" + normalize(value) + "%");
     }
 
+    /** Carga el tutor en la misma consulta para no lanzar una por paciente al montar la página. */
+    public static Specification<PacienteClinicaEntity> fetchOwner() {
+        return (root, query, builder) -> {
+            if (query != null && query.getResultType() != Long.class && query.getResultType() != long.class) {
+                root.fetch("propietario");
+            }
+            return builder.conjunction();
+        };
+    }
+
+    /** Búsqueda libre: nombre de la mascota, nombre o teléfono del tutor, o microchip. */
+    public static Specification<PacienteClinicaEntity> search(String value) {
+        if (value == null || value.isBlank()) {
+            return Specification.unrestricted();
+        }
+        String text = "%" + escapeLike(normalize(value)) + "%";
+        String chipToken = value.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
+        String chip = "%" + escapeLike(chipToken) + "%";
+        String phone = "%" + escapeLike(value.trim()) + "%";
+        return (root, query, builder) -> {
+            var owner = root.join("propietario");
+            var byChip = chipToken.isEmpty() ? builder.disjunction()
+                    : builder.like(builder.lower(root.get("microchip")), chip, '\\');
+            return builder.or(
+                    builder.like(root.get("nombreNormalizado"), text, '\\'),
+                    builder.like(owner.get("nombreNormalizado"), text, '\\'),
+                    builder.like(owner.get("telefono"), phone, '\\'),
+                    byChip);
+        };
+    }
+
+    static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
     public static Specification<PacienteClinicaEntity> owner(String value) {
         if (value == null || value.isBlank()) {
             return Specification.unrestricted();
@@ -53,10 +88,14 @@ public final class PacienteClinicaSpecifications {
         if (value == null || value.isBlank()) {
             return Specification.unrestricted();
         }
-        String digits = value.replaceAll("[^0-9]", "");
+        // Los microchips son alfanuméricos; sin ningún carácter útil no debe coincidir con nada.
+        String token = value.replaceAll("[^A-Za-z0-9]", "");
+        if (token.isEmpty()) {
+            return (root, query, builder) -> builder.disjunction();
+        }
         return (root, query, builder) -> builder.or(
-                builder.equal(root.get("microchip"), value.trim()),
-                builder.like(root.get("microchip"), "%" + digits));
+                builder.equal(root.get("microchip"), token),
+                builder.like(root.get("microchip"), "%" + token));
     }
 
     public static Specification<PacienteClinicaEntity> species(EspecieMascota species) {
@@ -103,7 +142,8 @@ public final class PacienteClinicaSpecifications {
             return builder.or(builder.isTrue(root.get("alergias")),
                     builder.isTrue(root.get("manejoNervioso")),
                     builder.isTrue(root.get("patologiaCronica")),
-                    builder.isNotNull(root.get("notaBanderas")),
+                    builder.and(builder.isNotNull(root.get("notaBanderas")),
+                            builder.notEqual(builder.trim(root.get("notaBanderas")), "")),
                     builder.exists(alertQuery));
         };
     }

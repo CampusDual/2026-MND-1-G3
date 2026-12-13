@@ -74,7 +74,7 @@ export class ClinicaPacientesComponent {
       distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => {
-      if (this.tab() === 'patients') this.load(0);
+      this.load(0);
     });
     this.speciesFilter.valueChanges.pipe(
       takeUntilDestroyed(this.destroyRef)
@@ -169,7 +169,7 @@ export class ClinicaPacientesComponent {
     this.loading.set(true);
     this.error.set('');
     if (this.tab() === 'owners') {
-      this.patientsService.findPropietarios(page, this.pageSize).pipe(
+      this.patientsService.findPropietarios(page, this.pageSize, this.search.value).pipe(
         takeUntilDestroyed(this.destroyRef)
       ).subscribe({
         next: result => {

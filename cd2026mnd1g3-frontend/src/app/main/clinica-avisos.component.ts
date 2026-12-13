@@ -1,32 +1,53 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Observable, Subject, catchError, debounceTime, distinctUntilChanged, finalize, of, switchMap } from 'rxjs';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
 import { httpErrorMessage } from '../core/http-error-message';
 import { ClinicaPacienteService } from '../core/clinica-paciente.service';
 import { PacienteClinica } from '../core/clinica-paciente.models';
 import { ToastService } from '../core/toast.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog/confirm-dialog.component';
-import { Observable, finalize } from 'rxjs';
 import {
   AvisoClinico,
-  EstadoAvisoClinico,
-  MotivoDescarteAviso
+  AvisoResumen,
+  CATEGORIA_AVISO_LABEL,
+  CategoriaAvisoClinico,
+  ESTADO_AVISO_LABEL,
+  MOTIVO_DESCARTE_LABEL,
+  MotivoDescarteAviso,
+  VistaAviso
 } from '../core/aviso-clinico.models';
 
-interface AvisoOwnerGroup {
-  propietarioId: number;
-  nombrePropietario: string;
-  telefonoPropietario?: string;
-  emailPropietario?: string;
-  avisos: AvisoClinico[];
-}
+type VistaCola = Exclude<VistaAviso, 'ABIERTOS'>;
+type AccionPrincipal = 'llamar' | 'cita' | 'hecho' | 'reactivar';
 
-/** Avisos clínicos manuales por tutor y mascota. */
+const VISTAS: { key: VistaCola; label: string }[] = [
+  { key: 'VENCIDOS', label: 'Vencidos' },
+  { key: 'HOY', label: 'Hoy' },
+  { key: 'SEMANA', label: 'Próximos 7 días' },
+  { key: 'DESPUES', label: 'Más adelante' },
+  { key: 'CON_CITA', label: 'Con cita' },
+  { key: 'ARCHIVO', label: 'Archivo' }
+];
+
+const CAMPO_RESUMEN: Record<VistaCola, keyof AvisoResumen> = {
+  VENCIDOS: 'vencidos', HOY: 'hoy', SEMANA: 'semana', DESPUES: 'despues', CON_CITA: 'conCita', ARCHIVO: 'archivo'
+};
+
+const VACIO: Record<VistaCola, string> = {
+  VENCIDOS: 'No hay avisos vencidos. Buen trabajo.',
+  HOY: 'No hay avisos para hoy.',
+  SEMANA: 'No hay avisos para los próximos 7 días.',
+  DESPUES: 'No hay avisos más adelante.',
+  CON_CITA: 'Ningún aviso espera una cita.',
+  ARCHIVO: 'Todavía no hay avisos cerrados.'
+};
+
+/** Cola de trabajo de avisos: qué hay que atender ya, por orden de urgencia. */
 @Component({
   selector: 'app-clinica-avisos',
   standalone: true,
@@ -41,9 +62,20 @@ export class ClinicaAvisosComponent {
   private readonly dialog = inject(Dialog);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly loading = signal(false);
+  readonly vistas = VISTAS;
+  readonly categorias = Object.entries(CATEGORIA_AVISO_LABEL) as [CategoriaAvisoClinico, string][];
+  readonly motivos = Object.entries(MOTIVO_DESCARTE_LABEL) as [MotivoDescarteAviso, string][];
+  readonly plazos = [
+    { label: '3 días', days: 3 }, { label: '1 semana', days: 7 },
+    { label: '2 semanas', days: 14 }, { label: '1 mes', days: 30 }
+  ];
+
+  readonly view = signal<VistaCola>('HOY');
+  readonly resumen = signal<AvisoResumen | null>(null);
+  readonly loading = signal(true);
   readonly loadError = signal('');
   readonly actionError = signal('');
   readonly avisos = signal<AvisoClinico[]>([]);
@@ -51,176 +83,262 @@ export class ClinicaAvisosComponent {
   readonly size = signal(20);
   readonly totalElements = signal(0);
   readonly totalPages = signal(0);
-  readonly grouped = signal(true);
-  readonly expandedClinicalDetails = signal<Set<number>>(new Set<number>());
-  readonly discardAvisoId = signal<number | null>(null);
-  readonly discardReason = signal<MotivoDescarteAviso>('OTRO');
+  readonly search = signal('');
+  readonly categoria = signal<CategoriaAvisoClinico | ''>('');
+  readonly expanded = signal<Set<number>>(new Set<number>());
+  readonly menuId = signal<number | null>(null);
+  readonly callingId = signal<number | null>(null);
+  readonly busyIds = signal<Set<number>>(new Set());
+
+  readonly postponeAviso = signal<AvisoClinico | null>(null);
+  readonly postponeDate = signal('');
+  readonly discardAviso = signal<AvisoClinico | null>(null);
+  readonly discardReason = signal<MotivoDescarteAviso>('YA_REALIZADO');
   readonly discardNote = signal('');
-  readonly postponerAvisoId = signal<number | null>(null);
-  readonly postponerFecha = signal('');
-  readonly statusFilter = signal<'ACTIVE' | 'DISCARDED' | 'COMPLETED'>('ACTIVE');
+
   readonly editingAviso = signal<AvisoClinico | null>(null);
-  readonly editSaving = signal(false);
   readonly creating = signal(false);
+  readonly editSaving = signal(false);
   readonly editError = signal('');
-  readonly pendingNoticeIds = signal<Set<number>>(new Set());
-  readonly patients = signal<PacienteClinica[]>([]);
-  readonly patientsLoading = signal(false);
+  readonly patientQuery = signal('');
+  readonly patientResults = signal<PacienteClinica[]>([]);
+  readonly selectedPatient = signal<{ id: number; label: string } | null>(null);
   readonly editForm = new FormGroup({
     pacienteId: new FormControl<number | null>(null, [Validators.required]),
-    categoria: new FormControl<AvisoClinico['categoria']>('REVISION', { nonNullable: true, validators: [Validators.required] }),
+    categoria: new FormControl<CategoriaAvisoClinico>('REVISION', { nonNullable: true, validators: [Validators.required] }),
     titulo: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(150)] }),
     fechaObjetivo: new FormControl(this.localDate(), { nonNullable: true, validators: [Validators.required] }),
-    fechaInicio: new FormControl('', { nonNullable: true }),
-    fechaFin: new FormControl('', { nonNullable: true }),
-    progreso: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(30)] }),
-    detalleClinico: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] }),
-    alertStatus: new FormControl<'ACTIVE' | 'DISCARDED' | 'COMPLETED'>('ACTIVE', { nonNullable: true }),
-    discardReason: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] })
+    detalleClinico: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] })
   });
 
-  readonly groupedAvisos = computed<AvisoOwnerGroup[]>(() => {
-    if (!this.grouped()) {
-      return [];
-    }
-    const map = new Map<number, AvisoOwnerGroup>();
-    for (const aviso of this.avisos()) {
-      const existing = map.get(aviso.propietarioId);
-      if (existing) {
-        existing.avisos.push(aviso);
-      } else {
-        map.set(aviso.propietarioId, {
-          propietarioId: aviso.propietarioId,
-          nombrePropietario: aviso.nombrePropietario,
-          telefonoPropietario: aviso.telefonoPropietario,
-          emailPropietario: aviso.emailPropietario,
-          avisos: [aviso]
-        });
-      }
-    }
-    return [...map.values()];
-  });
+  private readonly searchInput = new Subject<string>();
+  private readonly patientInput = new Subject<string>();
 
   constructor() {
-    this.loadPatients();
-    this.load();
-  }
-
-  load(): void {
-    this.loading.set(true);
-    this.loadError.set('');
-    this.service.find(this.page(), this.size(), this.statusFilter()).pipe(
+    this.searchInput.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe(value => { this.search.set(value); this.page.set(0); this.loadList(); });
+    this.patientInput.pipe(
+      debounceTime(250), distinctUntilChanged(),
+      switchMap(query => query.trim().length < 2 ? of(null)
+        : this.patientService.findPacientes(query, 0, 8).pipe(catchError(() => of(null)))),
       takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: page => {
-        this.avisos.set(page.content);
-        this.totalElements.set(page.totalElements);
-        this.totalPages.set(page.totalPages);
-        this.loading.set(false);
+    ).subscribe(result => this.patientResults.set(result?.content ?? []));
+    // Cualquier cambio de un aviso (aquí o desde la ficha) refresca la lista y los contadores.
+    this.service.changes.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh());
+
+    const requested = this.route.snapshot.queryParamMap.get('vista');
+    const explicit = VISTAS.find(item => item.key === requested)?.key;
+    this.service.resumen().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: resumen => {
+        this.resumen.set(resumen);
+        this.view.set(explicit ?? this.mostUrgent(resumen));
+        this.loadList();
       },
       error: error => {
         this.loading.set(false);
-        this.loadError.set(httpErrorMessage(error, 'No se pudieron cargar los avisos clínicos.'));
+        this.loadError.set(httpErrorMessage(error, 'No se pudieron cargar los avisos.'));
       }
     });
   }
 
-  retry(): void {
-    this.load();
+  count(view: VistaCola): number {
+    return this.resumen()?.[CAMPO_RESUMEN[view]] ?? 0;
+  }
+
+  emptyText(): string {
+    return this.hasFilters() ? 'Ningún aviso coincide con la búsqueda.' : VACIO[this.view()];
+  }
+
+  hasFilters(): boolean {
+    return !!this.search().trim() || !!this.categoria();
+  }
+
+  clearFilters(): void {
+    this.search.set('');
+    this.categoria.set('');
+    this.page.set(0);
+    this.loadList();
+  }
+
+  setView(view: VistaCola): void {
+    if (view === this.view()) return;
+    this.view.set(view);
+    this.page.set(0);
+    this.menuId.set(null);
+    this.callingId.set(null);
+    this.loadList();
+  }
+
+  onSearch(value: string): void {
+    this.searchInput.next(value);
+  }
+
+  setCategoria(value: CategoriaAvisoClinico | ''): void {
+    this.categoria.set(value);
+    this.page.set(0);
+    this.loadList();
   }
 
   setPage(page: number): void {
     if (page < 0 || (this.totalPages() > 0 && page >= this.totalPages())) return;
     this.page.set(page);
-    this.load();
+    this.loadList();
   }
 
-  setStatusFilter(status: 'ACTIVE' | 'DISCARDED' | 'COMPLETED'): void {
-    this.statusFilter.set(status);
-    this.page.set(0);
-    this.load();
+  retry(): void {
+    this.refresh(true);
   }
 
-  openCreate(): void {
-    this.editError.set('');
-    this.editForm.reset({ pacienteId: null, categoria: 'REVISION', fechaObjetivo: this.localDate() });
-    this.creating.set(true);
+  // ---- presentación -------------------------------------------------------------------
+
+  categoriaLabel(aviso: AvisoClinico): string {
+    return CATEGORIA_AVISO_LABEL[aviso.categoria];
   }
 
-  openEdit(aviso: AvisoClinico): void {
-    this.editingAviso.set(aviso);
-    this.editError.set('');
-    this.editForm.reset({
-      pacienteId: aviso.pacienteId,
-      categoria: aviso.categoria,
-      titulo: aviso.titulo,
-      fechaObjetivo: aviso.fechaObjetivo,
-      fechaInicio: aviso.fechaInicio ?? '',
-      fechaFin: aviso.fechaFin ?? '',
-      progreso: aviso.progreso ?? '',
-      detalleClinico: aviso.detalleClinico ?? '',
-      alertStatus: aviso.alertStatus,
-      discardReason: aviso.discardReason ?? ''
-    });
+  estadoLabel(aviso: AvisoClinico): string {
+    return ESTADO_AVISO_LABEL[aviso.estado];
   }
 
-  closeEdit(): void {
-    if (this.editSaving()) return;
-    this.editingAviso.set(null);
-    this.creating.set(false);
+  motivoLabel(aviso: AvisoClinico): string {
+    return aviso.motivoDescarte ? MOTIVO_DESCARTE_LABEL[aviso.motivoDescarte] : '';
   }
 
-  saveEdit(): void {
-    const aviso = this.editingAviso();
-    if (!aviso && !this.creating()) return;
-    this.editForm.markAllAsTouched();
-    if (this.editForm.invalid) {
-      this.editError.set('Revisa los campos obligatorios y sus longitudes.');
-      return;
+  isOpen(aviso: AvisoClinico): boolean {
+    return aviso.estado !== 'COMPLETADO' && aviso.estado !== 'DESCARTADA';
+  }
+
+  dueLabel(aviso: AvisoClinico): string {
+    if (!this.isOpen(aviso) || aviso.estado === 'CITA_AGENDADA') {
+      return this.shortDate(aviso.fechaObjetivo);
     }
-    const form = this.editForm.getRawValue();
-    this.editSaving.set(true);
-    const request = {
-      pacienteId: form.pacienteId!,
-      categoria: form.categoria,
-      titulo: form.titulo.trim(),
-      fechaObjetivo: form.fechaObjetivo,
-      fechaInicio: form.fechaInicio || undefined,
-      fechaFin: form.fechaFin || undefined,
-      progreso: form.progreso.trim() || undefined,
-      detalleClinico: form.detalleClinico.trim() || undefined,
-      alertStatus: form.alertStatus,
-      discardReason: form.discardReason.trim() || undefined
-    };
-    const save$ = aviso ? this.service.actualizar(aviso.id, request) : this.service.crear(request);
-    save$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: saved => {
-        this.editSaving.set(false);
-        this.editingAviso.set(null);
-        this.creating.set(false);
-        if (aviso) this.replace(saved);
-        else this.load();
-        this.toast.success(aviso ? 'Aviso actualizado.' : 'Aviso creado.');
-      },
-      error: error => {
-        this.editSaving.set(false);
-        this.editError.set(httpErrorMessage(error, 'No se pudo actualizar el aviso.'));
-      }
+    const days = this.daysFromToday(aviso.fechaObjetivo);
+    if (days < -1) return `Vencido hace ${-days} días`;
+    if (days === -1) return 'Vencido ayer';
+    if (days === 0) return 'Para hoy';
+    if (days === 1) return 'Para mañana';
+    return days <= 14 ? `En ${days} días` : this.shortDate(aviso.fechaObjetivo);
+  }
+
+  isOverdue(aviso: AvisoClinico): boolean {
+    return this.isOpen(aviso) && aviso.estado !== 'CITA_AGENDADA' && this.daysFromToday(aviso.fechaObjetivo) < 0;
+  }
+
+  attemptsLabel(aviso: AvisoClinico): string {
+    if (!aviso.intentos) return 'Sin intentos de contacto';
+    const who = aviso.ultimoUsuario ? ` · ${aviso.ultimoUsuario}` : '';
+    return `${aviso.intentos} ${aviso.intentos === 1 ? 'intento' : 'intentos'}`
+      + (aviso.ultimoIntento ? ` · último ${this.relativeDay(aviso.ultimoIntento)}` : '') + who;
+  }
+
+  primary(aviso: AvisoClinico): AccionPrincipal {
+    if (!this.isOpen(aviso)) return 'reactivar';
+    if (aviso.estado === 'CITA_AGENDADA') return 'hecho';
+    return aviso.estado === 'CONTACTADO' ? 'cita' : 'llamar';
+  }
+
+  isBusy(id: number): boolean {
+    return this.busyIds().has(id);
+  }
+
+  toggleDetail(id: number): void {
+    this.expanded.update(current => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
     });
+  }
+
+  toggleMenu(id: number, event: Event): void {
+    event.stopPropagation();
+    this.menuId.update(current => current === id ? null : id);
+  }
+
+  @HostListener('document:click')
+  @HostListener('document:keydown.escape')
+  closeMenu(): void {
+    this.menuId.set(null);
+  }
+
+  // ---- acciones sobre un aviso --------------------------------------------------------
+
+  startCall(aviso: AvisoClinico): void {
+    this.menuId.set(null);
+    this.callingId.set(aviso.id);
+  }
+
+  callResult(aviso: AvisoClinico, result: 'sin-respuesta' | 'contactado'): void {
+    if (result === 'sin-respuesta') {
+      this.run(aviso, this.service.marcarIntentado(aviso.id), 'No se pudo registrar el intento.', 'Intento registrado.');
+    } else {
+      this.run(aviso, this.service.cambiarEstado(aviso.id, 'CONTACTADO'),
+        'No se pudo registrar el contacto.', 'Contacto registrado. Falta dar cita o marcarlo como hecho.');
+    }
+    this.callingId.set(null);
+  }
+
+  cita(aviso: AvisoClinico): void {
+    this.menuId.set(null);
+    void this.router.navigate(['/clinica/agenda'], {
+      queryParams: { paciente: aviso.pacienteId, motivo: aviso.titulo, aviso: aviso.id }
+    });
+  }
+
+  hecho(aviso: AvisoClinico): void {
+    this.run(aviso, this.service.cambiarEstado(aviso.id, 'COMPLETADO'),
+      'No se pudo marcar como hecho.', 'Aviso hecho. Lo encuentras en el archivo.');
   }
 
   reactivate(aviso: AvisoClinico): void {
-    this.runNoticeAction(aviso, this.service.cambiarEstado(aviso.id, 'PENDIENTE'),
-      'No se pudo reactivar el aviso.', updated => {
-        this.replace(updated);
-        this.toast.success('Aviso reactivado.');
-      });
+    this.run(aviso, this.service.cambiarEstado(aviso.id, 'PENDIENTE'),
+      'No se pudo reactivar el aviso.', 'Aviso reactivado.');
+  }
+
+  openPostpone(aviso: AvisoClinico): void {
+    this.menuId.set(null);
+    this.postponeDate.set('');
+    this.postponeAviso.set(aviso);
+  }
+
+  postponeBy(days: number): void {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    this.postponeDate.set(this.toLocalIso(date));
+    this.confirmPostpone();
+  }
+
+  confirmPostpone(): void {
+    const aviso = this.postponeAviso();
+    const date = this.postponeDate();
+    if (!aviso || !date) return;
+    this.run(aviso, this.service.posponer(aviso.id, date), 'No se pudo posponer el aviso.',
+      `Aviso pospuesto al ${this.shortDate(date)}.`, () => this.postponeAviso.set(null));
+  }
+
+  openDiscard(aviso: AvisoClinico): void {
+    this.menuId.set(null);
+    this.discardReason.set('YA_REALIZADO');
+    this.discardNote.set('');
+    this.discardAviso.set(aviso);
+  }
+
+  confirmDiscard(): void {
+    const aviso = this.discardAviso();
+    if (!aviso) return;
+    const baja = this.discardReason() === 'FALLECIMIENTO_BAJA';
+    if (baja && !window.confirm(
+      `Confirma de nuevo: ${aviso.nombrePaciente} se marcará como fallecido y se archivarán todos sus avisos.`)) {
+      return;
+    }
+    this.run(aviso, this.service.descartar(aviso.id, this.discardReason(),
+      this.discardNote().trim() || undefined, baja),
+    'No se pudo descartar el aviso.', 'Aviso descartado.', () => this.discardAviso.set(null));
   }
 
   delete(aviso: AvisoClinico): void {
+    this.menuId.set(null);
     const data: ConfirmDialogData = {
       title: 'Eliminar aviso',
-      description: `El aviso «${aviso.titulo}» dejará de mostrarse en Mi día.`,
+      description: `Se borrará «${aviso.titulo}» de ${aviso.nombrePaciente}. Si solo ya no hace falta, mejor descártalo para que quede constancia.`,
       confirmLabel: 'Eliminar aviso',
       onConfirm: () => this.service.eliminar(aviso.id)
     };
@@ -229,163 +347,193 @@ export class ClinicaAvisosComponent {
       ariaDescribedBy: 'confirm-dialog-description', ariaModal: true,
       disableClose: true, hasBackdrop: true, backdropClass: 'clinic-confirm-backdrop'
     }).closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
-      if (result === true) {
-        this.avisos.update(items => items.filter(item => item.id !== aviso.id));
-        this.toast.success('Aviso eliminado.');
-      }
-    });
-  }
-
-  toggleClinicalDetails(avisoId: number): void {
-    this.expandedClinicalDetails.update(current => {
-      const updated = new Set(current);
-      if (updated.has(avisoId)) updated.delete(avisoId);
-      else updated.add(avisoId);
-      return updated;
-    });
-  }
-
-  clinicalDetailsExpanded(avisoId: number): boolean {
-    return this.expandedClinicalDetails().has(avisoId);
-  }
-
-  isBusy(avisoId: number): boolean {
-    return this.pendingNoticeIds().has(avisoId);
-  }
-
-  marcarIntentado(aviso: AvisoClinico): void {
-    this.runNoticeAction(aviso, this.service.marcarIntentado(aviso.id),
-      'No se pudo registrar el intento.');
-  }
-
-  contactar(aviso: AvisoClinico): void {
-    this.setState(aviso, 'CONTACTADO');
-  }
-
-  cita(aviso: AvisoClinico): void {
-    void this.router.navigate(['/clinica/agenda'], {
-      queryParams: { paciente: aviso.pacienteId, motivo: aviso.titulo, aviso: aviso.id }
-    });
-  }
-
-  posponer(aviso: AvisoClinico, days?: number): void {
-    // Un aviso atrasado se pospone desde hoy, no desde su fecha original.
-    const today = this.localDate();
-    const date = new Date(aviso.fechaObjetivo > today ? aviso.fechaObjetivo : today);
-    if (days) {
-      date.setDate(date.getDate() + days);
-      const formatted = date.toISOString().slice(0, 10);
-      this.runNoticeAction(aviso, this.service.posponer(aviso.id, formatted),
-        'No se pudo posponer el aviso.');
-      return;
-    }
-    this.postponerAvisoId.set(aviso.id);
-  }
-
-  confirmarPosponer(): void {
-    const id = this.postponerAvisoId();
-    if (id === null || !this.postponerFecha()) return;
-    const aviso = this.avisos().find(item => item.id === id);
-    if (!aviso) return;
-    this.runNoticeAction(aviso, this.service.posponer(id, this.postponerFecha()),
-      'No se pudo posponer el aviso.', updated => {
-        this.replace(updated);
-        this.postponerAvisoId.set(null);
-        this.postponerFecha.set('');
-      });
-  }
-
-  abrirDescarte(aviso: AvisoClinico): void {
-    this.discardAvisoId.set(aviso.id);
-  }
-
-  confirmarDescarte(): void {
-    const id = this.discardAvisoId();
-    if (id === null) return;
-    if (this.discardReason() === 'FALLECIMIENTO_BAJA'
-      && !window.confirm('Confirma de nuevo: ¿dar de baja por fallecimiento y cancelar avisos futuros?')) {
-      return;
-    }
-    const aviso = this.avisos().find(item => item.id === id);
-    if (!aviso) return;
-    this.runNoticeAction(aviso, this.service.descartar(
-      id,
-      this.discardReason(),
-      this.discardNote().trim() || undefined,
-      this.discardReason() === 'FALLECIMIENTO_BAJA'
-    ), 'No se pudo descartar el aviso.', () => {
-        this.discardAvisoId.set(null);
-        this.load();
-        this.toast.success('Aviso descartado.');
+      if (result === true) this.toast.success('Aviso eliminado.');
     });
   }
 
   async copyText(aviso: AvisoClinico): Promise<void> {
-    const text = `Hola ${aviso.nombrePropietario}, le recordamos el aviso de ${aviso.categoria.toLowerCase()} para ${aviso.nombrePaciente}: ${aviso.titulo}. Fecha: ${aviso.fechaObjetivo}.`;
-    await navigator.clipboard.writeText(text);
-  }
-
-  call(aviso: AvisoClinico): void {
-    if (aviso.telefonoPropietario) {
-      window.location.href = `tel:${aviso.telefonoPropietario}`;
+    this.menuId.set(null);
+    const text = `Hola ${aviso.nombrePropietario}, le recordamos que ${aviso.nombrePaciente} tiene pendiente: `
+      + `${aviso.titulo} (${this.shortDate(aviso.fechaObjetivo)}). Llámenos para dar cita.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast.success('Texto copiado.');
+    } catch {
+      this.toast.error('No se pudo copiar el texto.');
     }
   }
 
-  email(aviso: AvisoClinico): void {
-    if (aviso.emailPropietario) {
-      window.location.href = `mailto:${aviso.emailPropietario}?subject=${encodeURIComponent(aviso.titulo)}&body=${encodeURIComponent(aviso.titulo)}`;
+  mailto(aviso: AvisoClinico): string {
+    return `mailto:${aviso.emailPropietario}?subject=${encodeURIComponent(aviso.titulo)}`;
+  }
+
+  // ---- crear / editar -----------------------------------------------------------------
+
+  openCreate(): void {
+    this.editError.set('');
+    this.editForm.reset({ pacienteId: null, categoria: 'REVISION', titulo: '', fechaObjetivo: this.localDate(), detalleClinico: '' });
+    this.selectedPatient.set(null);
+    this.patientQuery.set('');
+    this.patientResults.set([]);
+    this.creating.set(true);
+  }
+
+  openEdit(aviso: AvisoClinico): void {
+    this.menuId.set(null);
+    this.editError.set('');
+    this.editForm.reset({
+      pacienteId: aviso.pacienteId, categoria: aviso.categoria, titulo: aviso.titulo,
+      fechaObjetivo: aviso.fechaObjetivo, detalleClinico: aviso.detalleClinico ?? ''
+    });
+    this.selectedPatient.set({ id: aviso.pacienteId, label: `${aviso.nombrePaciente} · ${aviso.nombrePropietario}` });
+    this.editingAviso.set(aviso);
+  }
+
+  closeEdit(): void {
+    if (this.editSaving()) return;
+    this.editingAviso.set(null);
+    this.creating.set(false);
+  }
+
+  onPatientQuery(value: string): void {
+    this.patientQuery.set(value);
+    this.patientInput.next(value);
+  }
+
+  pickPatient(patient: PacienteClinica): void {
+    this.selectedPatient.set({ id: patient.id, label: this.patientLabel(patient) });
+    this.editForm.controls.pacienteId.setValue(patient.id);
+    this.patientQuery.set('');
+    this.patientResults.set([]);
+  }
+
+  clearPatient(): void {
+    this.selectedPatient.set(null);
+    this.editForm.controls.pacienteId.setValue(null);
+  }
+
+  patientLabel(patient: PacienteClinica): string {
+    const owner = patient.propietario;
+    return `${patient.nombre} · ${owner ? `${owner.nombre} ${owner.apellidos}`.trim() : 'sin tutor'}`;
+  }
+
+  saveEdit(): void {
+    const aviso = this.editingAviso();
+    if (!aviso && !this.creating()) return;
+    this.editForm.markAllAsTouched();
+    if (this.editForm.invalid) {
+      this.editError.set(this.editForm.controls.pacienteId.invalid
+        ? 'Elige la mascota del aviso.' : 'Indica un título (máximo 150 caracteres) y una fecha.');
+      return;
     }
+    const form = this.editForm.getRawValue();
+    const request = {
+      pacienteId: form.pacienteId!, categoria: form.categoria, titulo: form.titulo.trim(),
+      fechaObjetivo: form.fechaObjetivo, detalleClinico: form.detalleClinico.trim() || undefined
+    };
+    this.editSaving.set(true);
+    (aviso ? this.service.actualizar(aviso.id, request) : this.service.crear(request))
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.editSaving.set(false);
+          this.editingAviso.set(null);
+          this.creating.set(false);
+          this.toast.success(aviso ? 'Aviso actualizado.' : 'Aviso creado.');
+        },
+        error: error => {
+          this.editSaving.set(false);
+          this.editError.set(httpErrorMessage(error, 'No se pudo guardar el aviso.'));
+        }
+      });
   }
 
-  private setState(aviso: AvisoClinico, estado: EstadoAvisoClinico): void {
-    this.runNoticeAction(aviso, this.service.cambiarEstado(aviso.id, estado),
-      'No se pudo actualizar el estado.');
+  // ---- carga ---------------------------------------------------------------------------
+
+  /** Recarga lista y contadores sin vaciar la pantalla, para que no parpadee tras cada acción. */
+  private refresh(showSkeleton = false): void {
+    this.service.resumen().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: resumen => this.resumen.set(resumen),
+      error: () => undefined
+    });
+    this.loadList(showSkeleton);
   }
 
-  private replace(updated: AvisoClinico): void {
-    this.avisos.update(current =>
-      current.map(aviso => aviso.id === updated.id ? updated : aviso));
-  }
-
-  private localDate(): string {
-    const date = new Date();
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  }
-
-  private loadPatients(): void {
-    this.patientsLoading.set(true);
-    this.patientService.findPacientes('', 0, 2000).pipe(
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
+  private loadList(showSkeleton = true): void {
+    if (showSkeleton) this.loading.set(true);
+    this.loadError.set('');
+    this.service.find(this.view(), this.page(), this.size(),
+      { search: this.search(), categoria: this.categoria() }
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: page => {
-        this.patients.set(page.content);
-        this.patientsLoading.set(false);
+        // Si la última página se quedó vacía tras una acción, vuelve a la anterior.
+        if (page.content.length === 0 && this.page() > 0) {
+          this.page.set(this.page() - 1);
+          this.loadList(false);
+          return;
+        }
+        this.avisos.set(page.content);
+        this.totalElements.set(page.totalElements);
+        this.totalPages.set(page.totalPages);
+        this.loading.set(false);
       },
       error: error => {
-        this.patientsLoading.set(false);
-        this.toast.error(httpErrorMessage(error, 'No se pudo cargar el selector de pacientes.'));
+        this.loading.set(false);
+        this.loadError.set(httpErrorMessage(error, 'No se pudieron cargar los avisos.'));
       }
     });
   }
 
-  private runNoticeAction(
-    aviso: AvisoClinico,
-    request: Observable<AvisoClinico>,
-    fallback: string,
-    onSuccess: (updated: AvisoClinico) => void = updated => this.replace(updated)
+  private run(
+    aviso: AvisoClinico, request: Observable<AvisoClinico>, fallback: string,
+    success: string, after?: () => void
   ): void {
     if (this.isBusy(aviso.id)) return;
-    this.pendingNoticeIds.update(current => new Set(current).add(aviso.id));
+    this.actionError.set('');
+    this.busyIds.update(current => new Set(current).add(aviso.id));
     request.pipe(
-      finalize(() => this.pendingNoticeIds.update(current => {
+      finalize(() => this.busyIds.update(current => {
         const next = new Set(current);
         next.delete(aviso.id);
         return next;
       })),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
-      next: onSuccess,
-      error: error => this.actionError.set(httpErrorMessage(error, fallback))
+      next: () => { after?.(); this.toast.success(success); },
+      error: error => {
+        after?.();
+        this.actionError.set(httpErrorMessage(error, fallback));
+      }
     });
+  }
+
+  private mostUrgent(resumen: AvisoResumen): VistaCola {
+    return VISTAS.find(item => item.key !== 'ARCHIVO' && resumen[CAMPO_RESUMEN[item.key]] > 0)?.key ?? 'HOY';
+  }
+
+  private daysFromToday(iso: string): number {
+    const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
+    const today = new Date();
+    return Math.round((new Date(year, month - 1, day).getTime()
+      - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
+  }
+
+  private relativeDay(iso: string): string {
+    const days = this.daysFromToday(iso);
+    if (days === 0) return 'hoy';
+    if (days === -1) return 'ayer';
+    return `hace ${-days} días`;
+  }
+
+  private shortDate(iso: string): string {
+    const [year, month, day] = iso.slice(0, 10).split('-');
+    return `${day}/${month}/${year}`;
+  }
+
+  private localDate(): string {
+    return this.toLocalIso(new Date());
+  }
+
+  private toLocalIso(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
 }

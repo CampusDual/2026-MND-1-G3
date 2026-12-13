@@ -56,7 +56,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     private void requirePatient(Long clinicId, Long patientId) {
         patients.findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(patientId, clinicId)
-                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+                .orElseThrow(() -> PacienteLookup.notAvailable(patients, clinicId, patientId));
     }
 
     private PrescriptionDto toDto(PrescriptionEntity item) {

@@ -3,6 +3,7 @@ package com.campusdual.cd2026mnd1g3.model.service;
 import com.campusdual.cd2026mnd1g3.api.dto.FarmDto;
 import com.campusdual.cd2026mnd1g3.model.entity.FarmEntity;
 import com.campusdual.cd2026mnd1g3.model.repository.FarmRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -18,52 +19,76 @@ public class FarmService {
     }
 
     @Transactional(readOnly = true)
-    public List<FarmDto> findAll() {
-        return repository.findAll().stream().map(this::toDto).toList();
+    public List<FarmDto> findAll(Long clinicaId) {
+        return repository.findByClinicaId(clinicaId).stream().map(this::toDto).toList();
     }
 
     @Transactional(readOnly = true)
-    public FarmDto findById(Long id) {
-        return toDto(repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Explotacion", id)));
+    public FarmDto findById(Long clinicaId, Long id) {
+        return toDto(propia(clinicaId, id));
     }
 
-    public FarmDto save(FarmDto dto) {
-        if (dto == null || dto.getName() == null || dto.getName().isBlank() || dto.getRegaCode() == null
-                || dto.getMainSpecies() == null || dto.getManagerName() == null) {
-            throw new IllegalArgumentException("Los datos de la explotacion son obligatorios");
-        }
-
-        if (repository.existsByRegaCode(dto.getRegaCode().trim())) {
+    public FarmDto save(Long clinicaId, FarmDto dto) {
+        String rega = validar(dto);
+        if (repository.existsByClinicaIdAndRegaCodeIgnoreCase(clinicaId, rega)) {
             throw new IllegalArgumentException("Ya existe una explotacion con ese codigo REGA");
         }
-
         FarmEntity entity = new FarmEntity();
-        entity.setName(dto.getName().trim());
-        entity.setRegaCode(dto.getRegaCode().trim());
-        entity.setMainSpecies(dto.getMainSpecies());
-        entity.setManagerName(dto.getManagerName().trim());
-        entity.setClinicaId(dto.getClinicaId() == null ? 1L : dto.getClinicaId());
+        aplicar(entity, dto, rega);
+        entity.setClinicaId(clinicaId);
         return toDto(repository.save(entity));
     }
 
-    public FarmDto update(Long id, FarmDto dto) {
-        FarmEntity entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Explotacion", id));
-        entity.setName(dto.getName());
-        entity.setRegaCode(dto.getRegaCode());
-        entity.setMainSpecies(dto.getMainSpecies());
-        entity.setManagerName(dto.getManagerName());
-        if (dto.getClinicaId() != null) {
-            entity.setClinicaId(dto.getClinicaId());
+    public FarmDto update(Long clinicaId, Long id, FarmDto dto) {
+        FarmEntity entity = propia(clinicaId, id);
+        String rega = validar(dto);
+        if (!rega.equalsIgnoreCase(entity.getRegaCode())
+                && repository.existsByClinicaIdAndRegaCodeIgnoreCase(clinicaId, rega)) {
+            throw new IllegalArgumentException("Ya existe una explotacion con ese codigo REGA");
         }
+        aplicar(entity, dto, rega);
         return toDto(repository.save(entity));
     }
 
-    public void delete(Long id) {
-        FarmEntity entity = repository.findById(id)
+    public void delete(Long clinicaId, Long id) {
+        FarmEntity entity = propia(clinicaId, id);
+        try {
+            repository.delete(entity);
+            repository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalArgumentException("No se puede eliminar una explotacion con animales o protocolos");
+        }
+    }
+
+    private FarmEntity propia(Long clinicaId, Long id) {
+        return repository.findById(id)
+                .filter(farm -> farm.getClinicaId().equals(clinicaId))
                 .orElseThrow(() -> new ResourceNotFoundException("Explotacion", id));
-        repository.delete(entity);
+    }
+
+    /** Valida y devuelve el REGA normalizado. El titular es opcional desde V23. */
+    private String validar(FarmDto dto) {
+        if (dto == null || dto.getName() == null || dto.getName().isBlank() || dto.getRegaCode() == null
+                || dto.getRegaCode().isBlank() || dto.getMainSpecies() == null) {
+            throw new IllegalArgumentException("Los datos de la explotacion son obligatorios");
+        }
+        if (dto.getName().trim().length() > 120
+                || (dto.getManagerName() != null && dto.getManagerName().trim().length() > 120)) {
+            throw new IllegalArgumentException("El nombre y el titular no pueden superar 120 caracteres");
+        }
+        String rega = dto.getRegaCode().replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
+        if (rega.length() > 30) {
+            throw new IllegalArgumentException("El codigo REGA no puede superar 30 caracteres");
+        }
+        return rega;
+    }
+
+    private void aplicar(FarmEntity entity, FarmDto dto, String rega) {
+        entity.setName(dto.getName().trim());
+        entity.setRegaCode(rega);
+        entity.setMainSpecies(dto.getMainSpecies());
+        entity.setManagerName(dto.getManagerName() == null || dto.getManagerName().isBlank()
+                ? null : dto.getManagerName().trim());
     }
 
     private FarmDto toDto(FarmEntity e) {

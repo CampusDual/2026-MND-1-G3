@@ -28,6 +28,8 @@ public class CitaClinicaEntity {
     private Long vetId;
     @Column(name = "vet_name", length = 160)
     private String vetName;
+    @Column(name = "aviso_id")
+    private Long avisoId;
     @Column(nullable = false)
     private boolean deleted;
     @Column(name = "deleted_at")
@@ -53,6 +55,8 @@ public class CitaClinicaEntity {
     public void setVetId(Long vetId) { this.vetId = vetId; }
     public String getVetName() { return vetName; }
     public void setVetName(String vetName) { this.vetName = vetName; }
+    public Long getAvisoId() { return avisoId; }
+    public void setAvisoId(Long avisoId) { this.avisoId = avisoId; }
     public boolean isDeleted() { return deleted; }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
     public LocalDateTime getDeletedAt() { return deletedAt; }

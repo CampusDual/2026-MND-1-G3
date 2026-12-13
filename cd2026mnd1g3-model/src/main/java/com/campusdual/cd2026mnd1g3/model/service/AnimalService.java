@@ -6,6 +6,7 @@ import com.campusdual.cd2026mnd1g3.model.entity.FarmEntity;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
 import com.campusdual.cd2026mnd1g3.model.repository.AnimalRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.FarmRepository;
+import com.campusdual.cd2026mnd1g3.api.enums.EstadoSanitario;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -22,41 +23,54 @@ public class AnimalService {
     }
 
     @Transactional(readOnly = true)
-    public List<AnimalDto> findAll() {
-        return animalRepository.findAll().stream().map(this::toDto).toList();
+    public List<AnimalDto> findAll(Long clinicaId) {
+        return animalRepository.findByClinicaId(clinicaId).stream().map(this::toDto).toList();
     }
 
     @Transactional(readOnly = true)
-    public AnimalDto findById(Long id) {
-        return toDto(animalRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Animal", id)));
+    public AnimalDto findById(Long clinicaId, Long id) {
+        return toDto(propio(clinicaId, id));
     }
 
-    public AnimalDto save(AnimalDto dto) {
+    public AnimalDto save(Long clinicaId, AnimalDto dto) {
         if (dto == null || dto.getEarTag() == null || dto.getSpecies() == null || dto.getBirthDate() == null
                 || dto.getHealthStatus() == null || dto.getFarmId() == null || dto.getEarTag().isBlank()) {
             throw new IllegalArgumentException("Los datos del animal son obligatorios");
         }
-
-        if (animalRepository.existsByEarTag(dto.getEarTag().trim())) {
+        String crotal = dto.getEarTag().trim().toUpperCase(java.util.Locale.ROOT);
+        if (animalRepository.existsByEarTagIgnoreCase(crotal)) {
             throw new IllegalArgumentException("Ya existe un animal con ese crotal");
         }
-
-        FarmEntity farm = farmRepository.findById(dto.getFarmId()).orElseThrow(() -> new ResourceNotFoundException("Explotacion", dto.getFarmId()));
+        FarmEntity farm = farmRepository.findById(dto.getFarmId())
+                .filter(candidate -> candidate.getClinicaId().equals(clinicaId))
+                .orElseThrow(() -> new ResourceNotFoundException("Explotacion", dto.getFarmId()));
         AnimalEntity entity = new AnimalEntity();
-        entity.setEarTag(dto.getEarTag().trim());
+        entity.setEarTag(crotal);
         entity.setName(dto.getName());
         entity.setSpecies(dto.getSpecies());
         entity.setBirthDate(dto.getBirthDate());
+        // El estado sanitario sale del estado heredado para que los dos campos no se contradigan.
+        entity.setEstadoSanitario(switch (dto.getHealthStatus()) {
+            case SICK, ENFERMO -> EstadoSanitario.ENFERMO;
+            case QUARANTINE -> EstadoSanitario.CUARENTENA;
+            case EN_TRATAMIENTO -> EstadoSanitario.EN_TRATAMIENTO;
+            case EN_RETIRADA_MEDICAMENTO -> EstadoSanitario.EN_RETIRADA_MEDICAMENTO;
+            case HEALTHY, SANO, DECEASED -> EstadoSanitario.SANO;
+        });
         entity.setHealthStatus(dto.getHealthStatus());
+        entity.setClinicaId(clinicaId);
         entity.setFarm(farm);
         return toDto(animalRepository.save(entity));
     }
 
-    public void delete(Long id) {
-        AnimalEntity entity = animalRepository.findById(id)
+    public void delete(Long clinicaId, Long id) {
+        animalRepository.delete(propio(clinicaId, id));
+    }
+
+    private AnimalEntity propio(Long clinicaId, Long id) {
+        return animalRepository.findById(id)
+                .filter(animal -> animal.getFarm().getClinicaId().equals(clinicaId))
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", id));
-        animalRepository.delete(entity);
     }
 
     private AnimalDto toDto(AnimalEntity e) {
@@ -65,6 +79,10 @@ public class AnimalService {
         dto.setEstadoSanitario(e.getEstadoSanitario());
         dto.setFechaFinRetirada(e.getFechaFinRetirada());
         dto.setNotas(e.getNotas());
+        dto.setSubtipo(e.getSubtipo());
+        dto.setUbicacion(e.getUbicacion());
+        dto.setCantidadCabezas(e.getCantidadCabezas());
+        dto.setClinicaId(e.getClinicaId());
         return dto;
     }
 }

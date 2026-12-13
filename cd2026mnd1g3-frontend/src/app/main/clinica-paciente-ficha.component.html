@@ -56,14 +56,42 @@
           <a class="other-pets" routerLink="/clinica/pacientes" [queryParams]="{ tab: 'owners' }">Ver otras mascotas</a>
         }
         <app-owner-editor [owner]="pet.propietario" (saved)="onOwnerSaved($event)" />
-        @if (!pet.fallecido) {
-          <a class="other-pets" routerLink="/clinica/agenda" [queryParams]="{ paciente: pet.id }">Dar cita</a>
-        }
       </aside>
     </section>
 
+    @if (!pet.fallecido) {
+      <section class="next-appointment" [class.empty]="!nextAppointment()" aria-label="Próxima cita">
+        <svg lucideCalendarDays aria-hidden="true" [strokeWidth]="1.75"></svg>
+        @if (nextAppointment(); as next) {
+          <div>
+            <span class="next-label">{{ next.status === 'IN_PROGRESS' ? 'En consulta' : 'Próxima cita' }}</span>
+            <strong>{{ next.startsAt | date:'EEEE d \'de\' MMMM · HH:mm' }}</strong>
+            <span class="next-reason">{{ next.title }}</span>
+          </div>
+          <div class="next-actions">
+            @if (!showConsultationForm()) {
+              @if (next.status === 'IN_PROGRESS') {
+                <button type="button" class="primary" (click)="openConsultationForm(next)">Completar</button>
+                <button type="button" class="secondary" [disabled]="changingAppointment()" (click)="closeWithoutConsultation(next)">Cerrar sin consulta</button>
+              } @else if (canAttend(next)) {
+                <button type="button" class="primary" [disabled]="changingAppointment()" (click)="startAttending(next)">Atender</button>
+              }
+              <a class="secondary" routerLink="/clinica/agenda" [queryParams]="{ cita: next.id }">Editar</a>
+            }
+          </div>
+        } @else {
+          <div>
+            <span class="next-label">Próxima cita</span>
+            <strong>Sin cita programada</strong>
+          </div>
+          <a class="secondary" routerLink="/clinica/agenda" [queryParams]="{ paciente: pet.id }">Dar cita</a>
+        }
+      </section>
+    }
+
     <nav class="detail-tabs" aria-label="Secciones de la ficha">
-      <button type="button" [class.active]="activeTab() === 'soap'" (click)="selectTab('soap')">Historial SOAP</button>
+      <button type="button" [class.active]="activeTab() === 'soap'" (click)="selectTab('soap')">Historial clínico</button>
+      <button type="button" [class.active]="activeTab() === 'appointments'" (click)="selectTab('appointments')">Citas</button>
       <button type="button" [class.active]="activeTab() === 'vaccines'" (click)="selectTab('vaccines')">Vacunas y avisos</button>
       <button type="button" [class.active]="activeTab() === 'management'" (click)="selectTab('management')">Datos y Gestión</button>
       <button type="button" [class.active]="activeTab() === 'files'" (click)="selectTab('files')">Archivos</button>
@@ -73,7 +101,7 @@
     @if (activeTab() === 'soap') {
       <section class="tab-panel">
         <div class="section-toolbar">
-          <div><h2>Historial SOAP</h2><p>{{ consultations().length }} {{ consultations().length === 1 ? 'consulta registrada' : 'consultas registradas' }}</p></div>
+          <div><h2>Historial clínico</h2><p>{{ consultations().length }} {{ consultations().length === 1 ? 'consulta registrada' : 'consultas registradas' }}</p></div>
           <button class="primary" type="button" [disabled]="pet.fallecido" (click)="openConsultationForm()">+ Nueva consulta</button>
         </div>
         @if (consultations().length > 0) {
@@ -92,11 +120,12 @@
                     }
                   </div>
                 </header>
+                @if (consultation.motivo) { <p class="reason">Motivo: <strong>{{ consultation.motivo }}</strong></p> }
                 <div class="soap-grid">
-                  <section><span>S · Subjetivo</span><p>{{ consultation.subjective || '—' }}</p></section>
-                  <section><span>O · Objetivo</span><p>{{ consultation.objective || '—' }}</p></section>
-                  <section><span>A · Análisis</span><p>{{ consultation.analysis || '—' }}</p></section>
-                  <section><span>P · Plan</span><p>{{ consultation.plan || '—' }}</p></section>
+                  <section><span>Subjetivo</span><p>{{ consultation.subjective || '—' }}</p></section>
+                  <section><span>Objetivo</span><p>{{ consultation.objective || '—' }}</p></section>
+                  <section><span>Análisis</span><p>{{ consultation.analysis || '—' }}</p></section>
+                  <section><span>Plan</span><p>{{ consultation.plan || '—' }}</p></section>
                 </div>
               </article>
             }
@@ -112,7 +141,14 @@
         <aside class="soap-drawer" role="dialog" aria-modal="true" aria-labelledby="soap-drawer-title"
           cdkTrapFocus cdkTrapFocusAutoCapture (click)="$event.stopPropagation()">
           <header class="soap-drawer-header">
-            <div><h2 id="soap-drawer-title">Nueva consulta SOAP</h2><p>Añade los datos clínicos de esta visita.</p></div>
+            <div>
+              <h2 id="soap-drawer-title">Nueva consulta</h2>
+              @if (attending(); as appointment) {
+                <p class="attending">Motivo: <strong>{{ appointment.title }}</strong> · cita de las {{ appointment.startsAt | date:'HH:mm' }}. Se guarda con la consulta y la cita queda completada.</p>
+              } @else {
+                <p>Añade los datos clínicos de esta visita.</p>
+              }
+            </div>
             <button type="button" class="drawer-close" aria-label="Cerrar" (click)="requestCloseConsultationForm()">×</button>
           </header>
           <form [formGroup]="consultationForm" (ngSubmit)="submitConsultation()">
@@ -126,21 +162,21 @@
                     }
                   </select>
                 </label>
-                <label>Peso (kg)
-                  <input type="text" inputmode="decimal" formControlName="weightKg" placeholder="Ej. 16,2">
-                  @if (fieldError(consultationForm.controls.weightKg)) { <small class="field-error">Introduce un peso válido con hasta dos decimales.</small> }
+                <label>Peso ({{ usesGrams() ? 'g' : 'kg' }})
+                  <input type="text" inputmode="decimal" formControlName="weightKg" [placeholder]="usesGrams() ? 'Ej. 350' : 'Ej. 16,2'">
+                  @if (fieldError(consultationForm.controls.weightKg)) { <small class="field-error">Introduce un peso válido (hasta tres decimales).</small> }
                 </label>
               </div>
-              <label>S · Subjetivo
+              <label>Subjetivo
                 <textarea formControlName="subjective" rows="4" maxlength="2000" placeholder="Motivo de consulta, anamnesis..."></textarea>
               </label>
-              <label>O · Objetivo
+              <label>Objetivo
                 <textarea formControlName="objective" rows="4" maxlength="2000" placeholder="Exploración, constantes, pruebas..."></textarea>
               </label>
-              <label>A · Análisis
+              <label>Análisis
                 <textarea formControlName="analysis" rows="4" maxlength="2000" placeholder="Diagnóstico / diagnóstico diferencial"></textarea>
               </label>
-              <label>P · Plan
+              <label>Plan
                 <textarea formControlName="plan" rows="4" maxlength="2000" placeholder="Tratamiento, pruebas, revisión..."></textarea>
               </label>
               <section class="medication-block">
@@ -167,17 +203,6 @@
           <div><h2>Vacunas</h2><p>Historial de administración y próximas dosis.</p></div>
           <button class="primary" type="button" (click)="openVaccineForm()">+ Registrar vacuna</button>
         </div>
-        <div class="vaccine-filters" aria-label="Filtrar vacunas">
-          <button type="button" [class.active]="vaccineFilter() === 'ALL'" (click)="vaccineFilter.set('ALL')">
-            Todas <span>{{ vaccines().length }}</span>
-          </button>
-          <button type="button" [class.active]="vaccineFilter() === 'ACTIVE'" (click)="vaccineFilter.set('ACTIVE')">
-            Aviso activo <span>{{ vaccineCountByStatus('ACTIVE') }}</span>
-          </button>
-          <button type="button" [class.active]="vaccineFilter() === 'DISCARDED'" (click)="vaccineFilter.set('DISCARDED')">
-            Descartadas <span>{{ vaccineCountByStatus('DISCARDED') }}</span>
-          </button>
-        </div>
         @if (vaccineLoading()) {
           <div class="loading-card" role="status" aria-label="Cargando vacunas"><span></span><i></i><i></i></div>
         } @else if (vaccineError()) {
@@ -185,42 +210,35 @@
             <button type="button" class="secondary" (click)="retryLoad()">Reintentar</button></div>
         } @else if (vaccines().length === 0) {
           <div class="empty-state"><svg lucideSyringe aria-hidden="true" [strokeWidth]="1.75"></svg>
-            <strong>Sin vacunas registradas.</strong><span>Registra la primera dosis para iniciar el historial.</span>
-            <button type="button" class="primary" (click)="openVaccineForm()">Registrar vacuna</button>
+            <strong>Sin vacunas registradas.</strong><span>Usa «+ Registrar vacuna» para añadir la primera dosis.</span>
           </div>
         } @else {
           <div class="vaccine-table-wrap">
             <table class="vaccine-table">
-              <thead><tr><th>Vacuna</th><th>Fecha</th><th>Lote</th><th>Caducidad lote</th><th>Próxima dosis</th><th>Veterinario</th><th>Estado aviso</th><th>Acciones</th></tr></thead>
+              <thead><tr><th>Vacuna</th><th>Fecha</th><th>Lote</th><th>Caducidad lote</th><th>Próxima dosis</th><th>Veterinario</th><th>Aviso de próxima dosis</th><th>Acciones</th></tr></thead>
               <tbody>
-                @for (vaccine of filteredVaccines(); track vaccine.id) {
+                @for (vaccine of vaccines(); track vaccine.id) {
                   <tr>
                     <td>{{ vaccine.vaccineName }}</td><td>{{ vaccine.vaccineDate | date:'dd/MM/yyyy' }}</td>
                     <td>{{ vaccine.lotNumber || '—' }}</td><td>{{ vaccine.lotExpirationDate ? (vaccine.lotExpirationDate | date:'dd/MM/yyyy') : '—' }}</td>
                     <td>{{ vaccine.nextDoseDate ? (vaccine.nextDoseDate | date:'dd/MM/yyyy') : '—' }}</td>
                     <td>{{ vaccine.vetName || '—' }}</td>
-                    <td><span class="notice-status" [class.discarded]="vaccine.alertStatus === 'DISCARDED'">
-                      {{ vaccine.alertStatus === 'ACTIVE' ? 'Aviso activo' : vaccine.alertStatus === 'DISCARDED' ? 'Descartada' : 'Completada' }}
-                    </span></td>
+                    <td>
+                      @if (vaccine.avisoId != null) {
+                        <span class="notice-status">{{ noticeStateLabel(vaccine) }} · {{ vaccine.avisoFecha | date:'dd/MM/yyyy' }}</span>
+                        <a class="notice-link" routerLink="/clinica/avisos">Ver en Avisos</a>
+                      } @else { — }
+                    </td>
                     <td class="vaccine-actions">
-                      <button type="button" aria-label="Editar vacuna" title="Editar" [disabled]="vaccineActionId() !== null" (click)="openVaccineForm(vaccine)">
+                      <button type="button" aria-label="Editar vacuna" title="Editar" (click)="openVaccineForm(vaccine)">
                         <svg lucidePencil aria-hidden="true" [strokeWidth]="1.75"></svg>
                       </button>
-                      @if (vaccine.alertStatus === 'DISCARDED') {
-                        <button type="button" aria-label="Reactivar aviso" title="Reactivar" [disabled]="vaccineActionId() !== null" (click)="changeVaccineStatus(vaccine)">
-                          <svg lucideRotateCcw aria-hidden="true" [strokeWidth]="1.75"></svg>
-                        </button>
-                      } @else if (vaccine.nextDoseDate) {
-                        <button type="button" aria-label="Descartar aviso" title="Descartar" [disabled]="vaccineActionId() !== null" (click)="changeVaccineStatus(vaccine)">
-                          <svg lucideBellOff aria-hidden="true" [strokeWidth]="1.75"></svg>
-                        </button>
-                      }
-                      <button type="button" aria-label="Eliminar vacuna" title="Eliminar" [disabled]="vaccineActionId() !== null" (click)="deleteVaccine(vaccine)">
+                      <button type="button" aria-label="Eliminar vacuna" title="Eliminar" (click)="deleteVaccine(vaccine)">
                         <svg lucideTrash2 aria-hidden="true" [strokeWidth]="1.75"></svg>
                       </button>
                     </td>
                   </tr>
-                } @empty { <tr><td colspan="8">No hay vacunas para este filtro.</td></tr> }
+                } @empty { <tr><td colspan="8">No hay vacunas registradas.</td></tr> }
               </tbody>
             </table>
           </div>
@@ -239,7 +257,7 @@
                   <label>Vacuna<input formControlName="vaccineName" maxlength="120"></label>
                   <div class="two-columns">
                     <label>Fecha de administración<input type="date" formControlName="vaccineDate"></label>
-                    <label>Próxima dosis<input type="date" formControlName="nextDoseDate"></label>
+                    <label>Próxima dosis<input type="date" formControlName="nextDoseDate"><small>Crea un aviso en Avisos para recordársela al tutor.</small></label>
                     <label>Lote<input formControlName="lotNumber" maxlength="80"></label>
                     <label>Caducidad del lote<input type="date" formControlName="lotExpirationDate"></label>
                   </div>
@@ -249,12 +267,6 @@
                       @for (vet of veterinarians(); track vet.vetId) { <option [ngValue]="vet.vetId">{{ vet.fullName }}</option> }
                     </select>
                   </label>
-                  <label>Estado del aviso<select formControlName="alertStatus">
-                    <option value="ACTIVE">Activo</option><option value="DISCARDED">Descartado</option><option value="COMPLETED">Completado</option>
-                  </select></label>
-                  @if (vaccineForm.controls.alertStatus.value === 'DISCARDED') {
-                    <label>Motivo del descarte<input formControlName="discardReason" maxlength="255"></label>
-                  }
                   <label>Notas<textarea formControlName="notes" rows="3" maxlength="2000"></textarea></label>
                   <section class="medication-block">
                     <h3>Descontar del inventario (opcional)</h3>
@@ -275,7 +287,7 @@
         }
 
         <div class="section-toolbar notice-toolbar">
-          <div><h2>Avisos de seguimiento</h2><p>Recordatorios complementarios asociados al paciente.</p></div>
+          <div><h2>Avisos pendientes</h2><p>Recordatorios abiertos que no vienen de una vacuna. Se gestionan en <a routerLink="/clinica/avisos">Avisos</a>.</p></div>
           <button class="secondary" type="button" (click)="openNoticeForm()">+ Nuevo aviso</button>
         </div>
         @if (showNoticeForm()) {
@@ -297,14 +309,53 @@
           </article>
         }
         <div class="notice-list">
-          @for (notice of notices(); track notice.id) {
+          @for (notice of manualNotices(); track notice.id) {
             <article class="notice-card">
               <span class="notice-icon"><svg lucideSyringe aria-hidden="true" [strokeWidth]="1.75"></svg></span>
-              <div><strong>{{ notice.titulo }}</strong><p>{{ notice.categoria }} · {{ notice.fechaObjetivo | date:'dd/MM/yyyy' }}</p>
+              <div><strong>{{ notice.titulo }}</strong><p>{{ categoryLabel(notice.categoria) }} · {{ notice.fechaObjetivo | date:'dd/MM/yyyy' }}</p>
                 @if (notice.detalleClinico) { <small>{{ notice.detalleClinico }}</small> }
-              </div><span class="notice-status">{{ notice.estado }}</span>
+              </div><span class="notice-status">{{ noticeStateLabel(notice) }}</span>
             </article>
-          } @empty { <div class="empty-state"><strong>Sin vacunas o avisos programados.</strong></div> }
+          } @empty { <div class="empty-state"><strong>No hay otros avisos pendientes para esta mascota.</strong></div> }
+        </div>
+      </section>
+    }
+
+    @if (activeTab() === 'appointments') {
+      <section class="tab-panel">
+        <div class="section-toolbar">
+          <div><h2>Citas</h2><p>{{ appointments().length }} {{ appointments().length === 1 ? 'cita' : 'citas' }} · de la más reciente a la más antigua</p></div>
+          @if (!pet.fallecido) {
+            <a class="primary" routerLink="/clinica/agenda" [queryParams]="{ paciente: pet.id }">+ Dar cita</a>
+          }
+        </div>
+        <div class="appointment-list">
+          @for (item of appointments(); track item.id) {
+            <article class="appointment-card" [class.inactive]="item.status === 'CANCELLED' || item.status === 'NO_SHOW'">
+              <div class="appointment-when">
+                <strong>{{ item.startsAt | date:'d MMM y' }}</strong>
+                <span>{{ item.startsAt | date:'HH:mm' }}</span>
+              </div>
+              <div class="appointment-body">
+                <strong>{{ item.title }}</strong>
+                <p>@if (item.vetName) { {{ item.vetName }} · }<span class="appointment-chip" [attr.data-status]="item.status">{{ appointmentStatusLabel(item) }}</span>@if (isUnclosed(item)) { <span class="appointment-chip" data-status="LATE">Sin cerrar</span> }</p>
+                @if (item.avisoTitulo) { <small>Desde aviso: {{ item.avisoTitulo }}</small> }
+                @if (item.notes) { <small>{{ item.notes }}</small> }
+                @if (isOpen(item)) {
+                  <div class="row-actions">
+                    @if (isUnclosed(item)) {
+                      <button type="button" [disabled]="changingAppointment()" (click)="closeAppointment(item, 'COMPLETED')">Completar</button>
+                      <button type="button" [disabled]="changingAppointment()" (click)="closeAppointment(item, 'NO_SHOW')">No vino</button>
+                    }
+                    <a routerLink="/clinica/agenda" [queryParams]="{ cita: item.id }">Editar</a>
+                    <button type="button" class="danger" [disabled]="changingAppointment()" (click)="cancelAppointment(item)">Cancelar</button>
+                  </div>
+                }
+              </div>
+            </article>
+          } @empty {
+            <div class="empty-state"><svg lucideCalendarDays aria-hidden="true" [strokeWidth]="1.75"></svg><strong>Sin citas todavía.</strong><span>Las citas de esta mascota aparecerán aquí.</span></div>
+          }
         </div>
       </section>
     }
@@ -329,7 +380,13 @@
             <label>Fecha de nacimiento<input type="date" formControlName="birthDate" [max]="today">
               @if (pet.fechaNacimientoEstimada) { <small class="muted">Ahora tiene edad estimada ({{ ageLabel(pet) }}). Si indicas la fecha exacta, la sustituye.</small> }
             </label>
-            <label>Raza<input formControlName="breed" maxlength="100"></label>
+            <label>Raza
+              <input formControlName="breed" maxlength="100" list="ficha-breed-options" autocomplete="off"
+                placeholder="Elige una sugerencia o escribe la raza">
+              <datalist id="ficha-breed-options">
+                @for (breed of breedOptions(); track breed) { <option [value]="breed"></option> }
+              </datalist>
+            </label>
             <label>Microchip<input formControlName="microchip" maxlength="30"></label>
             <label>Esterilización<select formControlName="sterilization">
               <option value="SI">Sí</option><option value="NO">No</option><option value="DESCONOCIDO">Sin dato</option>
@@ -355,11 +412,14 @@
             } @empty { <p class="muted">Sin otras alertas.</p> }
           </div>
           <div class="add-alert">
-            <label for="alert-draft">Añadir etiqueta</label>
-            <select id="alert-draft" [formControl]="alertDraft">
-              @for (option of alertOptions; track option) { <option [value]="option">{{ option }}</option> }
-            </select>
-            <button class="secondary" type="button" [disabled]="savingAlert()" (click)="addClinicalAlert()">Añadir alerta</button>
+            <label for="alert-draft">Añadir alerta</label>
+            <input id="alert-draft" [formControl]="alertDraft" list="alert-suggestions" maxlength="60" autocomplete="off"
+              placeholder="Elige una sugerencia o escribe una alerta" (keydown.enter)="addClinicalAlert(); $event.preventDefault()">
+            <datalist id="alert-suggestions">
+              @for (option of alertSuggestions(); track option) { <option [value]="option"></option> }
+            </datalist>
+            <small class="muted">{{ alertDraft.value.length }}/60 · Etiqueta corta (por ejemplo «Epiléptico»); los detalles van en el historial.</small>
+            <button class="secondary" type="button" [disabled]="savingAlert() || !alertDraft.value.trim()" (click)="addClinicalAlert()">Añadir alerta</button>
           </div>
         </article>
         <section class="danger-zone">
@@ -367,14 +427,17 @@
           <div class="danger-actions">
             <article>
               <h3>Marcar como fallecido</h3>
-              <p>Conserva el historial clínico y mueve al animal al filtro de fallecidos. Se cancelan los avisos pendientes.</p>
+              <p>Conserva el historial clínico y mueve al animal al filtro de fallecidos. Sus avisos pendientes pasan al archivo.</p>
               @if (!pet.fallecido) {
                 <button class="danger-button secondary-danger" type="button" (click)="confirmDeceased()">Marcar como fallecido</button>
-              } @else { <span class="status-chip">Paciente marcado como fallecido</span> }
+              } @else {
+                <span class="status-chip">Paciente marcado como fallecido</span>
+                <button class="secondary-button" type="button" (click)="reactivatePatient()">Reactivar paciente</button>
+              }
             </article>
             <article>
               <h3>Eliminar mascota</h3>
-              <p>Retira el registro duplicado o erróneo, sus consultas SOAP y avisos futuros pendientes. El tutor se conserva. Para confirmar, escribe el nombre exacto de la mascota.</p>
+              <p>Retira el registro duplicado o erróneo, sus consultas y avisos futuros pendientes. El tutor se conserva. Para confirmar, escribe el nombre exacto de la mascota.</p>
               <button class="danger-button" type="button" (click)="deletePatient()">Eliminar mascota</button>
             </article>
           </div>

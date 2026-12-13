@@ -6,6 +6,12 @@
 
     <div class="hud-tools">
       <button type="button" [class.active]="scanner.active()" (click)="scanner.toggle()">Escaneo rápido</button>
+      @if (offline.pending().length > 0) {
+        <button type="button" class="pending-sync" (click)="offline.syncPending()"
+          title="Se reintenta solo cada 30 segundos">
+          {{ offline.pending().length }} {{ offline.pending().length === 1 ? 'incidencia pendiente' : 'incidencias pendientes' }} de sincronizar · Reintentar
+        </button>
+      }
       <a class="exit" routerLink="/portal">← Cambiar de módulo</a>
     </div>
 
@@ -24,10 +30,10 @@
       </div>
     }
     <div class="hud-kpis" aria-label="Indicadores ganaderos">
-      <span><strong>{{ state.visibleFarms() }}</strong> explotaciones</span>
+      @if (state.visibleFarms() > 0) { <span><strong>{{ state.visibleFarms() }}</strong> {{ state.visibleFarms() === 1 ? 'explotación' : 'explotaciones' }}</span> }
       <span><strong>{{ state.totalHeads() }}</strong> cabezas visibles</span>
-      <span><strong>{{ state.activeAlerts() }}</strong> alertas críticas</span>
-      <span><strong>{{ state.pendingActions() }}</strong> vacunas pendientes</span>
+      <span><strong>{{ state.activeAlerts() }}</strong> {{ state.activeAlerts() === 1 ? 'alerta activa' : 'alertas activas' }}</span>
+      <span><strong>{{ state.pendingActions() }}</strong> {{ state.pendingActions() === 1 ? 'actuación pendiente' : 'actuaciones pendientes' }}</span>
     </div>
   </header>
 

@@ -60,7 +60,7 @@ export class ClinicaPacienteAltaComponent {
   readonly ownerForm = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(120)]],
     apellidos: ['', [Validators.required, Validators.maxLength(120)]],
-    dniNif: ['', Validators.maxLength(20)],
+    dniNif: ['', [Validators.maxLength(20), Validators.pattern(/^\s*([A-Za-z0-9]{6,20})?\s*$/)]],
     telefono: ['', [Validators.required, Validators.pattern(/^\+[1-9][0-9]{7,14}$/)]],
     email: ['', [Validators.email, Validators.maxLength(160)]]
   });
@@ -68,7 +68,7 @@ export class ClinicaPacienteAltaComponent {
   readonly patientForm = this.fb.group({
     nombre: ['', [Validators.required, Validators.maxLength(100)]],
     especie: this.fb.control<EspecieMascota>('PERRO', { validators: [Validators.required] }),
-    raza: this.fb.control<string>('Mestizo / Sin raza definida'),
+    raza: this.fb.control<string>('', [Validators.maxLength(100)]),
     sinMicrochip: this.fb.control(false),
     microchip: ['', Validators.maxLength(30)],
     ageMode: this.fb.control<'exact' | 'approx'>('exact'),
@@ -154,7 +154,10 @@ export class ClinicaPacienteAltaComponent {
 
     this.patientForm.controls.especie.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(species => this.loadBreeds(species));
+      .subscribe(species => {
+        this.patientForm.controls.raza.setValue('', { emitEvent: false });
+        this.loadBreeds(species);
+      });
   }
 
   setOwnerMode(existing: boolean): void {
@@ -224,7 +227,7 @@ export class ClinicaPacienteAltaComponent {
       },
       nombre: patient.nombre,
       especie: patient.especie,
-      raza: patient.raza,
+      raza: this.canonicalBreed(patient.raza),
       sinMicrochip: patient.sinMicrochip,
       microchip: patient.sinMicrochip ? undefined : patient.microchip || undefined,
       fechaNacimiento: approx ? undefined : patient.fechaNacimiento || undefined,
@@ -283,13 +286,20 @@ export class ClinicaPacienteAltaComponent {
       : '');
   }
 
+  /** La raza es de texto libre; si coincide con una sugerida (sin mayúsculas ni tildes) se usa la sugerida. */
+  private canonicalBreed(typed: string | null | undefined): string | undefined {
+    const value = (typed ?? '').trim();
+    if (!value) return undefined;
+    const key = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return this.breeds().find(breed => key(breed) === key(value)) ?? value;
+  }
+
   private loadBreeds(especies: EspecieMascota): void {
     this.service.razas(especies).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: breeds => {
         this.breeds.set(breeds);
-        this.patientForm.controls.raza.setValue(breeds[0] ?? 'Sin especificar', { emitEvent: false });
       },
       error: error => this.error.set(httpErrorMessage(error, 'No se pudieron cargar las razas.'))
     });
@@ -314,7 +324,7 @@ export class ClinicaPacienteAltaComponent {
     this.patientForm.reset({
       nombre: '',
       especie: 'PERRO',
-      raza: 'Mestizo / Sin raza definida',
+      raza: '',
       sinMicrochip: false,
       microchip: '',
       ageMode: 'exact',

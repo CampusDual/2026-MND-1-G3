@@ -59,7 +59,7 @@ export class ClinicaPacienteService {
       .set('page', page)
       .set('size', size)
       .set('sort', 'nombre,asc');
-    if (search.trim()) params = params.set('nombre', search.trim());
+    if (search.trim()) params = params.set('search', search.trim());
     if (filter) params = params.set('filter', filter);
     if (species) params = params.set('especie', species);
     if (withoutMicrochip) params = params.set('sinMicrochip', true);
@@ -67,14 +67,15 @@ export class ClinicaPacienteService {
     return this.http.get<PacientePage>('/api/clinica/pacientes', { params });
   }
 
-  findPropietarios(page = 0, size = 20): Observable<{
+  findPropietarios(page = 0, size = 20, search = ''): Observable<{
     content: PropietarioDirectory[];
     page: number;
     size: number;
     totalElements: number;
     totalPages: number;
   }> {
-    const params = new HttpParams().set('page', page).set('size', size).set('sort', 'nombre,asc');
+    let params = new HttpParams().set('page', page).set('size', size).set('sort', 'nombre,asc');
+    if (search.trim()) params = params.set('search', search.trim());
     return this.http.get<{
       content: PropietarioDirectory[];
       page: number;
@@ -86,6 +87,10 @@ export class ClinicaPacienteService {
 
   patientCounts(): Observable<ClinicPatientCounts> {
     return this.http.get<ClinicPatientCounts>('/api/clinica/pacientes/summary');
+  }
+
+  alertLabels(): Observable<string[]> {
+    return this.http.get<string[]>('/api/clinica/pacientes/alerts/labels');
   }
 
   addAlert(patientId: number, alertKey: string, label: string): Observable<AlertaClinica> {
@@ -101,6 +106,10 @@ export class ClinicaPacienteService {
 
   deletePatient(patientId: number): Observable<void> {
     return this.http.delete<void>(`/api/clinica/pacientes/${patientId}`);
+  }
+
+  reactivate(patientId: number): Observable<PacienteClinica> {
+    return this.http.post<PacienteClinica>(`/api/clinica/pacientes/${patientId}/reactivate`, {});
   }
 
   markDeceased(patientId: number): Observable<PacienteClinica> {

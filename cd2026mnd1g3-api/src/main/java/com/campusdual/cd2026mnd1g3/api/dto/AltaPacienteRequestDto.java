@@ -22,7 +22,7 @@ public record AltaPacienteRequestDto(
         @Min(0) @Max(11) Integer edadAproxMeses,
         @NotNull SexoMascota sexo,
         @NotNull EstadoEsterilizacion esterilizado,
-        @DecimalMin("0.01") @jakarta.validation.constraints.DecimalMax(value = "500", message = "El peso no es posible") Double pesoInicial,
+        @DecimalMin("0.01") @jakarta.validation.constraints.DecimalMax(value = "50000", message = "El peso no es posible") Double pesoInicial,
         boolean alergias,
         boolean manejoNervioso,
         boolean patologiaCronica,

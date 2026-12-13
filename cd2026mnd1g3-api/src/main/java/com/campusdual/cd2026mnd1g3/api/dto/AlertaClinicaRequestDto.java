@@ -8,5 +8,5 @@ public record AlertaClinicaRequestDto(
         @NotBlank
         @Pattern(regexp = "[A-Z0-9_]{2,60}")
         String alertKey,
-        @NotBlank @Size(max = 120) String label
+        @NotBlank @Size(max = 60) String label
 ) {}

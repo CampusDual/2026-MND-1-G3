@@ -3,6 +3,9 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 11MB
+  jackson:
+    deserialization:
+      fail-on-null-for-primitives: false
   application:
     name: cd2026mnd1g3
   datasource:

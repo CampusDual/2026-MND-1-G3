@@ -26,9 +26,9 @@ public class ClinicaVacunaController {
     @GetMapping
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<List<VacunaClinicaDto>> find(
-            @PathVariable Long patientId, @RequestParam(required = false) String status) {
+            @PathVariable Long patientId) {
         return ResponseEntity.ok(service.findByPatient(
-                tenantContext.getClinicaId(), patientId, status));
+                tenantContext.getClinicaId(), patientId));
     }
 
     @PostMapping
@@ -49,16 +49,6 @@ public class ClinicaVacunaController {
                 tenantContext.getClinicaId(), patientId, vaccineId, request));
     }
 
-    @PatchMapping("/{vaccineId}/descartar")
-    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
-    public ResponseEntity<VacunaClinicaDto> changeStatus(
-            @PathVariable Long patientId, @PathVariable Long vaccineId,
-            @RequestBody StatusRequest request) {
-        return ResponseEntity.ok(service.changeStatus(
-                tenantContext.getClinicaId(), patientId, vaccineId,
-                request.alertStatus(), request.discardReason()));
-    }
-
     @DeleteMapping("/{vaccineId}")
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<Void> delete(
@@ -66,6 +56,4 @@ public class ClinicaVacunaController {
         service.delete(tenantContext.getClinicaId(), patientId, vaccineId);
         return ResponseEntity.noContent().build();
     }
-
-    public record StatusRequest(String alertStatus, String discardReason) {}
 }

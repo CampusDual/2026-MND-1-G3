@@ -4,7 +4,7 @@ import com.campusdual.cd2026mnd1g3.api.dto.CreateVacunaClinicaRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.UpdateVacunaClinicaRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.VacunaClinicaDto;
 import com.campusdual.cd2026mnd1g3.api.enums.CategoriaAvisoClinico;
-import com.campusdual.cd2026mnd1g3.api.enums.ClinicAlertStatus;
+import com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico;
 import com.campusdual.cd2026mnd1g3.api.service.VacunaClinicaService;
 import com.campusdual.cd2026mnd1g3.model.entity.AvisoClinicoEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
@@ -17,8 +17,12 @@ import com.campusdual.cd2026mnd1g3.model.repository.UserRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.VacunaClinicaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Service
 @Transactional
@@ -41,14 +45,18 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<VacunaClinicaDto> findByPatient(Long clinicId, Long patientId, String status) {
+    public List<VacunaClinicaDto> findByPatient(Long clinicId, Long patientId) {
         requirePatient(clinicId, patientId);
-        ClinicAlertStatus filter = parseStatus(status);
-        return vaccineRepository
+        List<VacunaClinicaEntity> vaccines = vaccineRepository
                 .findByPatientClinicaIdAndPatientIdAndDeletedFalseOrderByVaccineDateDescIdDesc(
-                        clinicId, patientId).stream()
-                .filter(vaccine -> filter == null || filter.name().equals(vaccine.getAlertStatus()))
-                .map(this::toDto).toList();
+                        clinicId, patientId);
+        Map<Long, AvisoClinicoEntity> notices = new HashMap<>();
+        if (!vaccines.isEmpty()) {
+            noticeRepository.findByVaccineIdInAndDeletedFalse(
+                            vaccines.stream().map(VacunaClinicaEntity::getId).toList())
+                    .forEach(notice -> notices.put(notice.getVaccine().getId(), notice));
+        }
+        return vaccines.stream().map(vaccine -> toDto(vaccine, notices.get(vaccine.getId()))).toList();
     }
 
     @Override
@@ -60,11 +68,9 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
         vaccine.setPatient(patient);
         apply(vaccine, request.vaccineName(), request.vaccineDate(), request.lotNumber(),
                 request.lotExpirationDate(), request.nextDoseDate(), request.vetId(),
-                request.notes(), request.alertStatus(), request.discardReason(),
-                request.medicationId(), request.medicationQty(), clinicId);
+                request.notes(), request.medicationId(), request.medicationQty(), clinicId);
         vaccine = vaccineRepository.save(vaccine);
-        syncNotice(vaccine);
-        return toDto(vaccine);
+        return toDto(vaccine, syncNotice(vaccine, true));
     }
 
     @Override
@@ -72,25 +78,13 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
             Long clinicId, Long patientId, Long vaccineId, UpdateVacunaClinicaRequestDto request) {
         if (request == null) throw new IllegalArgumentException("Los datos de la vacuna son obligatorios");
         VacunaClinicaEntity vaccine = find(clinicId, patientId, vaccineId);
+        LocalDate previousNextDose = vaccine.getNextDoseDate();
         apply(vaccine, request.vaccineName(), request.vaccineDate(), request.lotNumber(),
                 request.lotExpirationDate(), request.nextDoseDate(), request.vetId(),
-                request.notes(), request.alertStatus(), request.discardReason(),
-                request.medicationId(), request.medicationQty(), clinicId);
-        syncNotice(vaccine);
-        return toDto(vaccineRepository.save(vaccine));
-    }
-
-    @Override
-    public VacunaClinicaDto changeStatus(
-            Long clinicId, Long patientId, Long vaccineId, String status, String reason) {
-        ClinicAlertStatus next = parseStatus(status);
-        if (next == null) throw new IllegalArgumentException("Estado de aviso no válido");
-        VacunaClinicaEntity vaccine = find(clinicId, patientId, vaccineId);
-        vaccine.setAlertStatus(next.name());
-        vaccine.setDiscardReason(next == ClinicAlertStatus.DISCARDED ? trimToNull(reason) : null);
-        vaccine.setDiscardedAt(next == ClinicAlertStatus.DISCARDED ? LocalDateTime.now() : null);
-        syncNotice(vaccine);
-        return toDto(vaccineRepository.save(vaccine));
+                request.notes(), request.medicationId(), request.medicationQty(), clinicId);
+        AvisoClinicoEntity notice = syncNotice(vaccine,
+                !Objects.equals(previousNextDose, vaccine.getNextDoseDate()));
+        return toDto(vaccineRepository.save(vaccine), notice);
     }
 
     @Override
@@ -108,11 +102,11 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
     }
 
     private void apply(
-            VacunaClinicaEntity vaccine, String name, java.time.LocalDate date, String lot,
-            java.time.LocalDate expiry, java.time.LocalDate nextDose, Long vetId,
-            String notes, String status, String reason, Long medicationId,
+            VacunaClinicaEntity vaccine, String name, LocalDate date, String lot,
+            LocalDate expiry, LocalDate nextDose, Long vetId,
+            String notes, Long medicationId,
             java.math.BigDecimal medicationQty, Long clinicId) {
-        if (date == null || date.isAfter(java.time.LocalDate.now())
+        if (date == null || date.isAfter(LocalDate.now())
                 || nextDose != null && !nextDose.isAfter(date)
                 || expiry != null && expiry.isBefore(date)) {
             throw new IllegalArgumentException("Revisa las fechas de la vacuna y del lote");
@@ -124,9 +118,6 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
                 .findByIdAndClinicaIdAndEnabledTrue(vetId, clinicId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "El veterinario seleccionado no está activo en esta clínica"));
-        ClinicAlertStatus parsed = status == null || status.isBlank()
-                ? ClinicAlertStatus.ACTIVE : parseStatus(status);
-        if (parsed == null) throw new IllegalArgumentException("Estado de aviso no válido");
         vaccine.setVaccineName(name.trim());
         vaccine.setVaccineDate(date);
         vaccine.setLotNumber(trimToNull(lot));
@@ -137,14 +128,15 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
                 : vet.getName() == null || vet.getName().isBlank()
                 ? vet.getUsername() : vet.getName().trim());
         vaccine.setNotes(trimToNull(notes));
-        vaccine.setAlertStatus(parsed.name());
-        vaccine.setDiscardReason(parsed == ClinicAlertStatus.DISCARDED ? trimToNull(reason) : null);
-        vaccine.setDiscardedAt(parsed == ClinicAlertStatus.DISCARDED ? LocalDateTime.now() : null);
         vaccine.setMedicationId(medicationId);
         vaccine.setMedicationQty(medicationQty);
     }
 
-    private void syncNotice(VacunaClinicaEntity vaccine) {
+    /**
+     * La próxima dosis genera un aviso que a partir de ahí vive su vida en Avisos: editar la vacuna solo
+     * refresca el texto, y solo si cambia la fecha de la próxima dosis el aviso vuelve a empezar.
+     */
+    private AvisoClinicoEntity syncNotice(VacunaClinicaEntity vaccine, boolean nextDoseChanged) {
         AvisoClinicoEntity notice = noticeRepository
                 .findByVaccineIdAndDeletedFalse(vaccine.getId()).orElse(null);
         if (vaccine.getNextDoseDate() == null) {
@@ -154,38 +146,32 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
                 notice.setActivo(false);
                 noticeRepository.save(notice);
             }
-            return;
+            return null;
         }
-        if (notice == null) {
+        boolean isNew = notice == null;
+        if (isNew) {
             notice = new AvisoClinicoEntity();
             notice.setClinicaId(vaccine.getPatient().getClinicaId());
             notice.setPaciente(vaccine.getPatient());
             notice.setPropietario(vaccine.getPatient().getPropietario());
             notice.setCategoria(CategoriaAvisoClinico.VACUNACION);
-            notice.setIntentos(0);
-            notice.setCanceladoPorBaja(false);
-            notice.setActivo(true);
-            notice.setDeleted(false);
             notice.setVaccine(vaccine);
         }
         notice.setTitulo("Próxima dosis: " + vaccine.getVaccineName());
         notice.setDetalleClinico(vaccine.getNotes());
-        notice.setFechaObjetivo(vaccine.getNextDoseDate());
-        notice.setEstado(vaccine.getAlertStatus().equals(ClinicAlertStatus.COMPLETED.name())
-                ? com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico.COMPLETADO
-                : vaccine.getAlertStatus().equals(ClinicAlertStatus.DISCARDED.name())
-                ? com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico.DESCARTADA
-                : com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico.PENDIENTE);
-        notice.setAlertStatus(vaccine.getAlertStatus());
-        notice.setDiscardReason(vaccine.getDiscardReason());
-        notice.setDiscardedAt(vaccine.getDiscardedAt());
+        if (isNew || nextDoseChanged) {
+            notice.setFechaObjetivo(vaccine.getNextDoseDate());
+            notice.setIntentos(0);
+            notice.setUltimoIntento(null);
+            notice.aplicarEstado(EstadoAvisoClinico.PENDIENTE, null, null);
+        }
         notice.setFechaActualizacion(LocalDateTime.now());
-        noticeRepository.save(notice);
+        return noticeRepository.save(notice);
     }
 
     private PacienteClinicaEntity requirePatient(Long clinicId, Long patientId) {
         return patientRepository.findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(patientId, clinicId)
-                .orElseThrow(() -> new ResourceNotFoundException("Paciente", patientId));
+                .orElseThrow(() -> PacienteLookup.notAvailable(patientRepository, clinicId, patientId));
     }
 
     private VacunaClinicaEntity find(Long clinicId, Long patientId, Long vaccineId) {
@@ -195,26 +181,20 @@ public class VacunaClinicaServiceImpl implements VacunaClinicaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Vacuna", vaccineId));
     }
 
-    private ClinicAlertStatus parseStatus(String value) {
-        if (value == null || value.isBlank()) return null;
-        try { return ClinicAlertStatus.valueOf(value.trim().toUpperCase()); }
-        catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Estado de aviso no válido", exception);
-        }
-    }
-
     private String trimToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    private VacunaClinicaDto toDto(VacunaClinicaEntity vaccine) {
+    private VacunaClinicaDto toDto(VacunaClinicaEntity vaccine, AvisoClinicoEntity notice) {
         return new VacunaClinicaDto(
                 vaccine.getId(), vaccine.getPatient().getId(), vaccine.getVaccineName(),
                 vaccine.getVaccineDate(), vaccine.getLotNumber(), vaccine.getLotExpirationDate(),
                 vaccine.getNextDoseDate(),
                 vaccine.getVeterinarian() == null ? null : vaccine.getVeterinarian().getId(),
-                vaccine.getVetName(), vaccine.getNotes(), vaccine.getAlertStatus(),
-                vaccine.getDiscardReason(), vaccine.getDiscardedAt(), vaccine.getMedicationId(),
-                vaccine.getMedicationQty());
+                vaccine.getVetName(), vaccine.getNotes(), vaccine.getMedicationId(),
+                vaccine.getMedicationQty(),
+                notice == null ? null : notice.getId(),
+                notice == null ? null : notice.getEstado(),
+                notice == null ? null : notice.getFechaObjetivo());
     }
 }

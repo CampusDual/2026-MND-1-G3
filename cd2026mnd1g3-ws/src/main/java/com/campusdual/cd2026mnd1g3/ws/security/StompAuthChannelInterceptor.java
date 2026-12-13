@@ -14,8 +14,12 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import com.campusdual.cd2026mnd1g3.model.repository.UserRepository;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Autentica las conexiones STOMP con las mismas credenciales Basic que la API REST.
@@ -28,12 +32,17 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BASIC_PREFIX = "Basic ";
 
+    private static final Pattern CLINIC_TOPIC = Pattern.compile("^/topic/(?:alertas|ganaderia)/(\\d+)$");
+
     private final UserDetailsService userDetailsService;
     private final PasswordEncoder passwordEncoder;
+    private final UserRepository userRepository;
 
-    public StompAuthChannelInterceptor(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
+    public StompAuthChannelInterceptor(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder,
+                                       UserRepository userRepository) {
         this.userDetailsService = userDetailsService;
         this.passwordEncoder = passwordEncoder;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -47,12 +56,33 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        if (accessor != null && StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+            this.authorizeSubscription(accessor);
+            return message;
+        }
         if (accessor == null || !StompCommand.CONNECT.equals(accessor.getCommand())) {
             return message;
         }
         UserDetails user = this.authenticate(accessor.getFirstNativeHeader(AUTHORIZATION_HEADER));
         accessor.setUser(new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
         return message;
+    }
+
+    /** Cada clínica solo puede escuchar sus propios temas de alertas. */
+    private void authorizeSubscription(StompHeaderAccessor accessor) {
+        String destination = accessor.getDestination();
+        Matcher matcher = destination == null ? null : CLINIC_TOPIC.matcher(destination);
+        if (matcher == null || !matcher.matches()) {
+            return;
+        }
+        Long topicClinic = Long.valueOf(matcher.group(1));
+        Long userClinic = accessor.getUser() == null ? null : this.userRepository
+                .findByUsername(accessor.getUser().getName())
+                .map(user -> user.getClinicaId() == null ? 1L : user.getClinicaId())
+                .orElse(null);
+        if (!topicClinic.equals(userClinic)) {
+            throw new MessagingException("Suscripción no permitida");
+        }
     }
 
     /**

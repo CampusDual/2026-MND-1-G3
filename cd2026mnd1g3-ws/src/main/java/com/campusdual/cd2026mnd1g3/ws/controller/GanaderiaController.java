@@ -33,7 +33,7 @@ public class GanaderiaController {
 
     @PostMapping("/animales")
     public ResponseEntity<AnimalDto> crearAnimal(@RequestBody AnimalDto dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(commandService.crearAnimal(dto));
+        return ResponseEntity.status(HttpStatus.CREATED).body(commandService.crearAnimal(tenantContext.getClinicaId(), dto));
     }
 
     @PostMapping("/animales/{animalId}/estado")

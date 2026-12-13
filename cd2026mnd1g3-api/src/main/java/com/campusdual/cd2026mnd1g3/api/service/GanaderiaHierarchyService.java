@@ -8,6 +8,7 @@ import com.campusdual.cd2026mnd1g3.api.dto.ClasificacionGanaderiaRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.OpcionesClasificacionDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmSummaryDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaGroupDto;
+import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaRetiradaDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaEstadoMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AltaExplotacionRequestDto;
@@ -33,4 +34,6 @@ public interface GanaderiaHierarchyService {
     int aplicarProtocoloMasivo(Long clinicaId, Long farmId,
                                GanaderiaProtocoloMasivoRequestDto request);
     AnimalDto findByCrotal(Long clinicaId, Long farmId, String crotal);
+    /** Animales de la explotación en retirada, con medicamento y fecha de fin, para el libro de tratamientos. */
+    List<GanaderiaRetiradaDto> findRetiradas(Long clinicaId, Long farmId);
 }

@@ -97,7 +97,7 @@ class GanaderiaHierarchyITTest {
         assertThat(hierarchyRepository.headsBySubtype(9901L, farmOne.getId()))
                 .anyMatch(row -> "Sin clasificar".equals(row[0]));
         assertThat(hierarchyRepository.headsByLocation(9901L, farmOne.getId()))
-                .anyMatch(row -> "Sin ubicacion".equals(row[0]));
+                .anyMatch(row -> "Sin ubicación".equals(row[0]));
     }
 
     @Test

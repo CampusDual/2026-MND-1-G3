@@ -7,7 +7,6 @@ import com.campusdual.cd2026mnd1g3.model.entity.GanaderiaOperacionCampoEntity;
 import com.campusdual.cd2026mnd1g3.model.repository.AnimalRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.FarmRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.GanaderiaOperacionCampoRepository;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +17,9 @@ import java.util.List;
 @Service
 @Transactional
 public class GanaderiaFieldOperationServiceImpl implements GanaderiaFieldOperationService {
+    static final String ESTADO_RECHAZADA = "RECHAZADA";
+    private static final java.util.Set<String> TIPOS = java.util.Set.of(
+            "INCIDENCIA", "ACTUACION_RAPIDA", "VACUNA_BLOQUE", "TRATAMIENTO_BLOQUE");
     private final GanaderiaOperacionCampoRepository operationRepository;
     private final FarmRepository farmRepository;
     private final AnimalRepository animalRepository;
@@ -38,22 +40,14 @@ public class GanaderiaFieldOperationServiceImpl implements GanaderiaFieldOperati
         List<GanaderiaOperacionCampoResponseDto> responses = new ArrayList<>();
         for (GanaderiaOperacionCampoRequestDto request : operaciones) {
             if (request == null) continue;
-            boolean farmValid = farmRepository.findById(request.farmId())
-                    .filter(farm -> farm.getClinicaId().equals(clinicaId))
-                    .isPresent();
-            if (!farmValid) {
-                throw new AccessDeniedException(
-                        "La explotacion no pertenece a la clinica");
-            }
-            if (request.animalId() != null) {
-                boolean animalValid = animalRepository.findById(request.animalId())
-                        .filter(animal -> animal.getClinicaId().equals(clinicaId))
-                        .filter(animal -> animal.getFarm().getId().equals(request.farmId()))
-                        .isPresent();
-                if (!animalValid) {
-                    throw new AccessDeniedException(
-                            "El animal no pertenece a la explotacion");
-                }
+            // Una operación inválida se rechaza sola: antes tumbaba todo el lote y la cola
+            // del móvil se quedaba atascada reintentando para siempre.
+            String rechazo = motivoRechazo(clinicaId, request);
+            if (rechazo != null) {
+                responses.add(new GanaderiaOperacionCampoResponseDto(null, request.operationId(),
+                        request.farmId(), request.animalId(), request.tipoOperacion(), rechazo,
+                        ESTADO_RECHAZADA, null, null));
+                continue;
             }
 
             GanaderiaOperacionCampoEntity operation =
@@ -72,6 +66,28 @@ public class GanaderiaFieldOperationServiceImpl implements GanaderiaFieldOperati
             responses.add(toDto(operation));
         }
         return responses;
+    }
+
+    private String motivoRechazo(Long clinicaId, GanaderiaOperacionCampoRequestDto request) {
+        if (!TIPOS.contains(request.tipoOperacion())) {
+            return "Tipo de operación no soportado: " + request.tipoOperacion();
+        }
+        boolean farmValid = farmRepository.findById(request.farmId())
+                .filter(farm -> farm.getClinicaId().equals(clinicaId))
+                .isPresent();
+        if (!farmValid) {
+            return "La explotación no existe o no pertenece a la clínica";
+        }
+        if (request.animalId() != null) {
+            boolean animalValid = animalRepository.findById(request.animalId())
+                    .filter(animal -> animal.getClinicaId().equals(clinicaId))
+                    .filter(animal -> animal.getFarm().getId().equals(request.farmId()))
+                    .isPresent();
+            if (!animalValid) {
+                return "El animal no pertenece a la explotación";
+            }
+        }
+        return null;
     }
 
     private GanaderiaOperacionCampoResponseDto toDto(

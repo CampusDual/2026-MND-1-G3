@@ -1,6 +1,11 @@
 package com.campusdual.cd2026mnd1g3;
 
+import com.campusdual.cd2026mnd1g3.model.entity.UserEntity;
+import com.campusdual.cd2026mnd1g3.model.repository.UserRepository;
 import com.campusdual.cd2026mnd1g3.ws.security.StompAuthChannelInterceptor;
+import org.mockito.Mockito;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessagingException;
@@ -16,6 +21,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,7 +37,9 @@ class StompAuthChannelInterceptorTest {
         }
         return User.withUsername("vet").password(this.encoder.encode("secreto")).roles("VETERINARIAN").build();
     };
-    private final StompAuthChannelInterceptor interceptor = new StompAuthChannelInterceptor(this.users, this.encoder);
+    private final UserRepository userRepository = Mockito.mock(UserRepository.class);
+    private final StompAuthChannelInterceptor interceptor =
+            new StompAuthChannelInterceptor(this.users, this.encoder, this.userRepository);
 
     @Test
     void connectConCredencialesValidasAsociaElUsuario() {
@@ -47,6 +55,25 @@ class StompAuthChannelInterceptorTest {
         assertThrows(MessagingException.class, () -> this.interceptor.preSend(connect(basic("vet:mala")), null));
         assertThrows(MessagingException.class, () -> this.interceptor.preSend(connect(basic("nadie:secreto")), null));
         assertThrows(MessagingException.class, () -> this.interceptor.preSend(connect("Basic %%%"), null));
+    }
+
+    @Test
+    void soloSePuedeEscucharLaClinicaPropia() {
+        UserEntity vet = new UserEntity();
+        vet.setClinicaId(7L);
+        Mockito.when(this.userRepository.findByUsername("vet")).thenReturn(Optional.of(vet));
+        assertDoesNotThrow(() -> this.interceptor.preSend(subscribe("/topic/alertas/7"), null));
+        assertDoesNotThrow(() -> this.interceptor.preSend(subscribe("/topic/ganaderia/7"), null));
+        assertThrows(MessagingException.class, () -> this.interceptor.preSend(subscribe("/topic/alertas/1"), null));
+        assertThrows(MessagingException.class, () -> this.interceptor.preSend(subscribe("/topic/ganaderia/8"), null));
+    }
+
+    private static Message<byte[]> subscribe(String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination(destination);
+        accessor.setUser(new UsernamePasswordAuthenticationToken("vet", null));
+        accessor.setLeaveMutable(true);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 
     private static String basic(String credentials) {

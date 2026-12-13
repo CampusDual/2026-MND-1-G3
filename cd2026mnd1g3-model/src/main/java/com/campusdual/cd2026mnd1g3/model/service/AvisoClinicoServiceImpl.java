@@ -2,19 +2,24 @@ package com.campusdual.cd2026mnd1g3.model.service;
 
 import com.campusdual.cd2026mnd1g3.api.dto.AvisoClinicoDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AvisoClinicoRequestDto;
+import com.campusdual.cd2026mnd1g3.api.dto.AvisoResumenDto;
 import com.campusdual.cd2026mnd1g3.api.dto.CambioEstadoAvisoDto;
 import com.campusdual.cd2026mnd1g3.api.dto.ClinicDailyTaskCountDto;
 import com.campusdual.cd2026mnd1g3.api.dto.PageResponseDto;
-import com.campusdual.cd2026mnd1g3.api.enums.ClinicAlertStatus;
+import com.campusdual.cd2026mnd1g3.api.enums.CategoriaAvisoClinico;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoAvisoClinico;
-import com.campusdual.cd2026mnd1g3.api.enums.EstadoPaciente;
 import com.campusdual.cd2026mnd1g3.api.enums.MotivoDescarteAviso;
+import com.campusdual.cd2026mnd1g3.api.enums.VistaAviso;
 import com.campusdual.cd2026mnd1g3.api.service.AvisoClinicoService;
+import com.campusdual.cd2026mnd1g3.api.service.ClinicaPacienteService;
 import com.campusdual.cd2026mnd1g3.model.entity.AvisoClinicoEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.PacienteClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.exception.ResourceNotFoundException;
+import com.campusdual.cd2026mnd1g3.model.entity.CitaClinicaEntity;
 import com.campusdual.cd2026mnd1g3.model.repository.AvisoClinicoRepository;
+import com.campusdual.cd2026mnd1g3.model.repository.CitaClinicaRepository;
 import com.campusdual.cd2026mnd1g3.model.repository.PacienteClinicaRepository;
+import com.campusdual.cd2026mnd1g3.model.specification.AvisoClinicoSpecifications;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -24,47 +29,56 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+/**
+ * Un aviso tiene un único estado ({@code estado}); lo demás (abierto/cerrado, descarte) se deriva
+ * en {@link AvisoClinicoEntity#aplicarEstado}. Contactar o intentar no cierran el aviso: lo cierran
+ * Hecho o Descartado, y solo Reactivar lo vuelve a abrir.
+ */
 @Service
 @Transactional
 public class AvisoClinicoServiceImpl implements AvisoClinicoService {
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final AvisoClinicoRepository avisoRepository;
     private final PacienteClinicaRepository pacienteRepository;
+    private final ClinicaPacienteService pacienteService;
+    private final CitaClinicaRepository citaRepository;
 
     public AvisoClinicoServiceImpl(AvisoClinicoRepository avisoRepository,
-                                   PacienteClinicaRepository pacienteRepository) {
+                                   PacienteClinicaRepository pacienteRepository,
+                                   ClinicaPacienteService pacienteService,
+                                   CitaClinicaRepository citaRepository) {
         this.avisoRepository = avisoRepository;
         this.pacienteRepository = pacienteRepository;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public PageResponseDto<AvisoClinicoDto> findAvisos(Long clinicaId, Pageable pageable) {
-        return findAvisos(clinicaId, pageable, ClinicAlertStatus.ACTIVE);
+        this.pacienteService = pacienteService;
+        this.citaRepository = citaRepository;
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponseDto<AvisoClinicoDto> findAvisos(
-            Long clinicaId, Pageable pageable, ClinicAlertStatus status) {
-        Sort sort = pageable.getSort().isUnsorted()
-                ? Sort.by(Sort.Direction.ASC, "fechaObjetivo")
-                : pageable.getSort();
-        Pageable deterministic = PageRequest.of(
-                pageable.getPageNumber(), pageable.getPageSize(),
-                sort.and(Sort.by(Sort.Direction.ASC, "id")));
+            Long clinicaId, VistaAviso vista, String search,
+            CategoriaAvisoClinico categoria, Long pacienteId, Pageable pageable) {
+        VistaAviso effective = vista == null ? VistaAviso.HOY : vista;
+        // Los que se pueden atender van por fecha, con los de un mismo tutor seguidos; el archivo, lo último primero.
+        Sort sort = effective == VistaAviso.ARCHIVO
+                ? Sort.by(Sort.Direction.DESC, "fechaActualizacion", "id")
+                : Sort.by(Sort.Direction.ASC, "fechaObjetivo", "propietario.id", "id");
+        Pageable deterministic = PageRequest.of(pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), MAX_PAGE_SIZE), sort);
         Page<AvisoClinicoEntity> page = avisoRepository.findAll(
-                (root, query, builder) -> builder.and(
-                        builder.equal(root.get("clinicaId"), clinicaId),
-                        builder.isTrue(root.get("activo")),
-                        builder.isFalse(root.get("deleted")),
-                        builder.equal(root.get("alertStatus"),
-                                (status == null ? ClinicAlertStatus.ACTIVE : status).name()),
-                        builder.isFalse(root.get("paciente").get("deleted"))),
+                AvisoClinicoSpecifications.vista(clinicaId, effective)
+                        .and(AvisoClinicoSpecifications.paciente(pacienteId))
+                        .and(AvisoClinicoSpecifications.categoria(categoria))
+                        .and(AvisoClinicoSpecifications.search(search))
+                        .and(AvisoClinicoSpecifications.fetchPatientAndOwner()),
                 deterministic);
         return new PageResponseDto<>(
-                page.getContent().stream().map(this::toDto).toList(),
+                toDtos(page.getContent()),
                 page.getNumber(), page.getSize(),
                 page.getTotalElements(), page.getTotalPages());
     }
@@ -72,38 +86,42 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
     @Override
     @Transactional(readOnly = true)
     public ClinicDailyTaskCountDto countPendingToday(Long clinicId) {
-        long count = avisoRepository.countPendingByClinicAndDate(
-                clinicId,
-                LocalDate.now(),
-                List.of(EstadoAvisoClinico.PENDIENTE,
-                        EstadoAvisoClinico.INTENTADO,
-                        EstadoAvisoClinico.CONTACTADO,
-                        EstadoAvisoClinico.POSPUESTA));
-        return new ClinicDailyTaskCountDto(count);
+        return new ClinicDailyTaskCountDto(
+                count(clinicId, VistaAviso.VENCIDOS) + count(clinicId, VistaAviso.HOY));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AvisoResumenDto resumen(Long clinicaId) {
+        return new AvisoResumenDto(
+                count(clinicaId, VistaAviso.VENCIDOS), count(clinicaId, VistaAviso.HOY),
+                count(clinicaId, VistaAviso.SEMANA), count(clinicaId, VistaAviso.DESPUES),
+                count(clinicaId, VistaAviso.CON_CITA), count(clinicaId, VistaAviso.ARCHIVO));
+    }
+
+    private long count(Long clinicaId, VistaAviso vista) {
+        return avisoRepository.count(AvisoClinicoSpecifications.vista(clinicaId, vista));
     }
 
     @Override
     public AvisoClinicoDto crear(Long clinicaId, AvisoClinicoRequestDto request) {
         PacienteClinicaEntity paciente = pacienteRepository
                 .findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(request.pacienteId(), clinicaId)
-                .orElseThrow(() -> new ResourceNotFoundException("Paciente", request.pacienteId()));
+                .orElseThrow(() -> PacienteLookup.notAvailable(pacienteRepository, clinicaId, request.pacienteId()));
         if (request.fechaObjetivo().isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("La fecha del aviso no puede ser pasada");
         }
-        validatePeriod(request);
+        String titulo = request.titulo().trim();
+        rejectDuplicate(clinicaId, paciente.getId(), titulo, request.fechaObjetivo(), -1L);
         AvisoClinicoEntity aviso = new AvisoClinicoEntity();
         aviso.setClinicaId(clinicaId);
         aviso.setPaciente(paciente);
         aviso.setPropietario(paciente.getPropietario());
         aviso.setCategoria(request.categoria());
-        aviso.setTitulo(request.titulo());
-        aviso.setDetalleClinico(request.detalleClinico());
+        aviso.setTitulo(titulo);
+        aviso.setDetalleClinico(blankToNull(request.detalleClinico()));
         aviso.setFechaObjetivo(request.fechaObjetivo());
-        aviso.setFechaInicio(request.fechaInicio());
-        aviso.setFechaFin(request.fechaFin());
-        aviso.setProgreso(request.progreso());
-        aviso.setEstado(EstadoAvisoClinico.PENDIENTE);
-        aviso.setAlertStatus(ClinicAlertStatus.ACTIVE.name());
+        aviso.aplicarEstado(EstadoAvisoClinico.PENDIENTE, null, null);
         return toDto(avisoRepository.save(aviso));
     }
 
@@ -113,32 +131,39 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
         if (request == null) {
             throw new IllegalArgumentException("Los datos del aviso son obligatorios");
         }
+        AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
+        if (aviso.getVaccine() != null) {
+            throw new IllegalArgumentException(
+                    "Este aviso nace de una vacuna: cambia la fecha de la próxima dosis en la ficha del paciente.");
+        }
         PacienteClinicaEntity paciente = pacienteRepository
                 .findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(
                         request.pacienteId(), clinicaId)
-                .orElseThrow(() -> new ResourceNotFoundException("Paciente", request.pacienteId()));
-        validatePeriod(request);
-        AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
+                .orElseThrow(() -> PacienteLookup.notAvailable(pacienteRepository, clinicaId, request.pacienteId()));
+        // Una fecha pasada solo molesta si la cambia quien edita; un aviso vencido se puede seguir editando.
+        if (!request.fechaObjetivo().equals(aviso.getFechaObjetivo())
+                && request.fechaObjetivo().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha del aviso no puede ser pasada");
+        }
+        String titulo = request.titulo().trim();
+        if (aviso.isAbierto()) {
+            rejectDuplicate(clinicaId, paciente.getId(), titulo, request.fechaObjetivo(), aviso.getId());
+        }
         aviso.setPaciente(paciente);
         aviso.setPropietario(paciente.getPropietario());
         aviso.setCategoria(request.categoria());
-        aviso.setTitulo(request.titulo().trim());
-        aviso.setDetalleClinico(request.detalleClinico());
+        aviso.setTitulo(titulo);
+        aviso.setDetalleClinico(blankToNull(request.detalleClinico()));
         aviso.setFechaObjetivo(request.fechaObjetivo());
-        aviso.setFechaInicio(request.fechaInicio());
-        aviso.setFechaFin(request.fechaFin());
-        aviso.setProgreso(request.progreso());
-        ClinicAlertStatus status = request.alertStatus() == null
-                ? ClinicAlertStatus.ACTIVE : request.alertStatus();
-        applyAlertStatus(aviso, status, request.discardReason());
         aviso.setFechaActualizacion(LocalDateTime.now());
         return toDto(avisoRepository.save(aviso));
     }
 
-    private void validatePeriod(AvisoClinicoRequestDto request) {
-        if (request.fechaInicio() != null && request.fechaFin() != null
-                && request.fechaFin().isBefore(request.fechaInicio())) {
-            throw new IllegalArgumentException("La fecha de fin no puede ser anterior a la de inicio");
+    private void rejectDuplicate(Long clinicaId, Long pacienteId, String titulo,
+                                 LocalDate fecha, Long excluirId) {
+        if (avisoRepository.countDuplicados(clinicaId, pacienteId, titulo, fecha, excluirId) > 0) {
+            throw new IllegalArgumentException(
+                    "Ya hay un aviso igual para esta mascota en esa fecha");
         }
     }
 
@@ -153,28 +178,17 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
 
     @Override
     public AvisoClinicoDto marcarIntentado(Long clinicaId, Long avisoId, String usuario) {
-        AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
-        aviso.setEstado(EstadoAvisoClinico.INTENTADO);
-        aviso.setIntentos(aviso.getIntentos() + 1);
-        aviso.setUltimoIntento(LocalDateTime.now());
-        aviso.setUltimoUsuario(usuario);
-        aviso.setFechaActualizacion(LocalDateTime.now());
-        applyAlertStatus(aviso, ClinicAlertStatus.ACTIVE, null);
+        AvisoClinicoEntity aviso = findManageable(clinicaId, avisoId);
+        registrarIntento(aviso, usuario);
+        aviso.aplicarEstado(EstadoAvisoClinico.INTENTADO, null, null);
         return toDto(avisoRepository.save(aviso));
     }
 
     @Override
     public AvisoClinicoDto posponer(Long clinicaId, Long avisoId,
                                     LocalDate nuevaFecha, String usuario) {
-        if (nuevaFecha == null || nuevaFecha.isBefore(LocalDate.now())) {
-            throw new IllegalArgumentException("La nueva fecha debe ser valida");
-        }
-        AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
-        aviso.setEstado(EstadoAvisoClinico.POSPUESTA);
-        aviso.setFechaObjetivo(nuevaFecha);
-        aviso.setUltimoUsuario(usuario);
-        aviso.setFechaActualizacion(LocalDateTime.now());
-        applyAlertStatus(aviso, ClinicAlertStatus.ACTIVE, null);
+        AvisoClinicoEntity aviso = findManageable(clinicaId, avisoId);
+        aplazar(aviso, nuevaFecha, usuario);
         return toDto(avisoRepository.save(aviso));
     }
 
@@ -182,51 +196,77 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
     public AvisoClinicoDto cambiarEstado(Long clinicaId, Long avisoId,
                                          CambioEstadoAvisoDto request, String usuario) {
         AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
+        EstadoAvisoClinico destino = request.estado();
         aviso.setUltimoUsuario(usuario);
-        aviso.setFechaActualizacion(LocalDateTime.now());
 
-        if (request.estado() == EstadoAvisoClinico.DESCARTADA) {
+        if (destino == EstadoAvisoClinico.PENDIENTE) {
+            requirePacienteVivo(aviso);
+            aviso.aplicarEstado(EstadoAvisoClinico.PENDIENTE, null, null);
+        } else if (destino == EstadoAvisoClinico.DESCARTADA) {
+            requireAbierto(aviso);
             if (request.motivoDescarte() == null) {
                 throw new IllegalArgumentException("El motivo de descarte es obligatorio");
             }
-            aviso.setEstado(EstadoAvisoClinico.DESCARTADA);
-            aviso.setMotivoDescarte(request.motivoDescarte());
-            applyAlertStatus(aviso, ClinicAlertStatus.DISCARDED,
-                    request.motivoTexto() == null
-                            ? request.motivoDescarte().name() : request.motivoTexto());
-            if (request.motivoDescarte() == MotivoDescarteAviso.FALLECIMIENTO_BAJA) {
-                if (!Boolean.TRUE.equals(request.confirmarFallecimiento())) {
-                    throw new IllegalArgumentException(
-                            "Se requiere doble confirmacion para fallecimiento/baja");
-                }
-                PacienteClinicaEntity paciente = aviso.getPaciente();
-                paciente.setActivo(false);
-                paciente.setEstadoPaciente(EstadoPaciente.INACTIVO);
-                paciente.setFallecido(true);
-                aviso.setActivo(false);
-                aviso.setCanceladoPorBaja(true);
-                avisoRepository.cancelarPendientesPorBaja(
-                        clinicaId,
-                        paciente.getId(),
-                        List.of(EstadoAvisoClinico.PENDIENTE,
-                                EstadoAvisoClinico.INTENTADO,
-                                EstadoAvisoClinico.CONTACTADO,
-                                EstadoAvisoClinico.CITA_AGENDADA,
-                                EstadoAvisoClinico.POSPUESTA));
+            boolean baja = request.motivoDescarte() == MotivoDescarteAviso.FALLECIMIENTO_BAJA;
+            if (baja && !Boolean.TRUE.equals(request.confirmarFallecimiento())) {
+                throw new IllegalArgumentException(
+                        "Se requiere doble confirmacion para fallecimiento/baja");
             }
-        } else if (request.estado() == EstadoAvisoClinico.POSPUESTA) {
-            if (request.nuevaFecha() == null) {
-                throw new IllegalArgumentException("La fecha pospuesta es obligatoria");
+            aviso.aplicarEstado(EstadoAvisoClinico.DESCARTADA, request.motivoDescarte(),
+                    blankToNull(request.motivoTexto()));
+            if (baja) {
+                // Una sola vía para dar de baja: la misma que el botón de la ficha. El resto de avisos
+                // del paciente se archivan como descartados, no desaparecen.
+                pacienteService.markDeceased(clinicaId, aviso.getPaciente().getId(), true);
             }
-            aviso.setFechaObjetivo(request.nuevaFecha());
-            aviso.setEstado(EstadoAvisoClinico.POSPUESTA);
-            applyAlertStatus(aviso, ClinicAlertStatus.ACTIVE, null);
         } else {
-            aviso.setEstado(request.estado());
-            applyAlertStatus(aviso, request.estado() == EstadoAvisoClinico.COMPLETADO
-                    ? ClinicAlertStatus.COMPLETED : ClinicAlertStatus.ACTIVE, null);
+            requireAbierto(aviso);
+            requirePacienteVivo(aviso);
+            switch (destino) {
+                case POSPUESTA -> aplazar(aviso, request.nuevaFecha(), usuario);
+                case INTENTADO, CONTACTADO -> {
+                    registrarIntento(aviso, usuario);
+                    aviso.aplicarEstado(destino, null, null);
+                }
+                default -> aviso.aplicarEstado(destino, null, null);
+            }
         }
         return toDto(avisoRepository.save(aviso));
+    }
+
+    private void aplazar(AvisoClinicoEntity aviso, LocalDate nuevaFecha, String usuario) {
+        if (nuevaFecha == null || nuevaFecha.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("La nueva fecha debe ser valida");
+        }
+        aviso.setFechaObjetivo(nuevaFecha);
+        aviso.setUltimoUsuario(usuario);
+        aviso.aplicarEstado(EstadoAvisoClinico.POSPUESTA, null, null);
+    }
+
+    private void registrarIntento(AvisoClinicoEntity aviso, String usuario) {
+        aviso.setIntentos(aviso.getIntentos() + 1);
+        aviso.setUltimoIntento(LocalDateTime.now());
+        aviso.setUltimoUsuario(usuario);
+    }
+
+    private void requireAbierto(AvisoClinicoEntity aviso) {
+        if (!aviso.isAbierto()) {
+            throw new IllegalArgumentException("El aviso está cerrado. Reactívalo para gestionarlo.");
+        }
+    }
+
+    private void requirePacienteVivo(AvisoClinicoEntity aviso) {
+        if (aviso.getPaciente().isFallecido()) {
+            throw new IllegalArgumentException(
+                    "El paciente está fallecido y su ficha es de solo lectura. Reactívalo para modificarla.");
+        }
+    }
+
+    private AvisoClinicoEntity findManageable(Long clinicaId, Long avisoId) {
+        AvisoClinicoEntity aviso = findActive(clinicaId, avisoId);
+        requireAbierto(aviso);
+        requirePacienteVivo(aviso);
+        return aviso;
     }
 
     private AvisoClinicoEntity findActive(Long clinicaId, Long avisoId) {
@@ -237,7 +277,28 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
                 .orElseThrow(() -> new ResourceNotFoundException("AvisoClinico", avisoId));
     }
 
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private AvisoClinicoDto toDto(AvisoClinicoEntity aviso) {
+        return toDtos(List.of(aviso)).getFirst();
+    }
+
+    /** Una sola consulta de citas para toda la página, no una por aviso. */
+    private List<AvisoClinicoDto> toDtos(List<AvisoClinicoEntity> avisos) {
+        List<Long> conCita = avisos.stream()
+                .filter(aviso -> aviso.getEstado() == EstadoAvisoClinico.CITA_AGENDADA)
+                .map(AvisoClinicoEntity::getId).toList();
+        Map<Long, CitaClinicaEntity> citas = new HashMap<>();
+        if (!conCita.isEmpty()) {
+            citaRepository.findLiveByAvisoIds(conCita)
+                    .forEach(cita -> citas.putIfAbsent(cita.getAvisoId(), cita));
+        }
+        return avisos.stream().map(aviso -> toDto(aviso, citas.get(aviso.getId()))).toList();
+    }
+
+    private AvisoClinicoDto toDto(AvisoClinicoEntity aviso, CitaClinicaEntity cita) {
         PacienteClinicaEntity paciente = aviso.getPaciente();
         var owner = paciente.getPropietario();
         return new AvisoClinicoDto(
@@ -248,33 +309,8 @@ public class AvisoClinicoServiceImpl implements AvisoClinicoService {
                 aviso.getCategoria(), aviso.getTitulo(), aviso.getDetalleClinico(),
                 aviso.getFechaObjetivo(), aviso.getEstado(), aviso.getIntentos(),
                 aviso.getUltimoIntento(), aviso.getUltimoUsuario(),
-                aviso.getFechaInicio(), aviso.getFechaFin(), aviso.getProgreso(),
-                aviso.getMotivoDescarte(), aviso.isActivo(),
-                ClinicAlertStatus.valueOf(aviso.getAlertStatus()),
-                aviso.getDiscardReason(), aviso.getDiscardedAt(),
-                aviso.getVaccine() == null ? null : aviso.getVaccine().getId());
-    }
-
-    private void applyAlertStatus(
-            AvisoClinicoEntity aviso, ClinicAlertStatus status, String reason) {
-        aviso.setAlertStatus(status.name());
-        if (status == ClinicAlertStatus.DISCARDED) {
-            aviso.setEstado(EstadoAvisoClinico.DESCARTADA);
-            aviso.setDiscardReason(reason);
-            aviso.setDiscardedAt(LocalDateTime.now());
-            if (aviso.getMotivoDescarte() == null) {
-                aviso.setMotivoDescarte(MotivoDescarteAviso.OTRO);
-            }
-        } else {
-            aviso.setDiscardReason(null);
-            aviso.setDiscardedAt(null);
-            aviso.setMotivoDescarte(null);
-            if (status == ClinicAlertStatus.COMPLETED) {
-                aviso.setEstado(EstadoAvisoClinico.COMPLETADO);
-            } else if (aviso.getEstado() == EstadoAvisoClinico.DESCARTADA
-                    || aviso.getEstado() == EstadoAvisoClinico.COMPLETADO) {
-                aviso.setEstado(EstadoAvisoClinico.PENDIENTE);
-            }
-        }
+                aviso.getMotivoDescarte(), aviso.getDiscardReason(), aviso.getDiscardedAt(),
+                aviso.getVaccine() == null ? null : aviso.getVaccine().getId(),
+                cita == null ? null : cita.getId(), cita == null ? null : cita.getStartsAt());
     }
 }

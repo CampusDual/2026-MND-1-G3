@@ -8,5 +8,6 @@ import java.util.List;
 
 public record GanaderiaEstadoMasivoRequestDto(
         @NotEmpty List<Long> animalIds,
-        @NotNull EstadoSanitario estadoSanitario
+        @NotNull EstadoSanitario estadoSanitario,
+        java.time.LocalDate fechaFinRetirada
 ) {}

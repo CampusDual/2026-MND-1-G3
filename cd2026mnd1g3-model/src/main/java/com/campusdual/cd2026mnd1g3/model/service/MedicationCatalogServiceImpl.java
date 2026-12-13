@@ -134,8 +134,8 @@ public class MedicationCatalogServiceImpl implements MedicationCatalogService {
         PacienteClinicaEntity patient = request.patientId() == null ? null
                 : patientRepository.findByIdAndClinicaIdAndActivoTrueAndDeletedFalse(
                         request.patientId(), clinicId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "Paciente", request.patientId()));
+                        .orElseThrow(() -> PacienteLookup.notAvailable(
+                                patientRepository, clinicId, request.patientId()));
         List<String> warnings = new ArrayList<>();
         for (MedicationUsageRequestDto.UsageItem item : request.items()) {
             if (item.qty() == null || item.qty().signum() <= 0) {

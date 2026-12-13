@@ -6,7 +6,9 @@
       <label>Nombre<input formControlName="nombre" maxlength="120"></label>
       <label>Apellidos<input formControlName="apellidos" maxlength="120"></label>
       <label>Teléfono<input formControlName="telefono" type="tel"></label>
-      <label>DNI/NIF<input formControlName="dniNif" maxlength="20"></label>
+      <label>DNI/NIF<input formControlName="dniNif" maxlength="20">
+        @if (form.controls.dniNif.invalid) { <small class="error">Entre 6 y 20 letras o números, sin espacios ni guiones.</small> }
+      </label>
       <label>Email<input formControlName="email" type="email" maxlength="160"></label>
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <div class="actions">

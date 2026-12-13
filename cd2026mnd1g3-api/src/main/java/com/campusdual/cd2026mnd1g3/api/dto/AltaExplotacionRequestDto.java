@@ -3,6 +3,7 @@ package com.campusdual.cd2026mnd1g3.api.dto;
 import com.campusdual.cd2026mnd1g3.api.enums.Species;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /** Datos validados para registrar una explotación ganadera. */
@@ -11,7 +12,7 @@ public record AltaExplotacionRequestDto(
         @Size(max = 120, message = "El nombre no puede superar 120 caracteres.")
         String name,
         @NotBlank(message = "El código REGA es obligatorio.")
-        @Size(max = 30, message = "El código REGA no puede superar 30 caracteres.")
+        @Pattern(regexp = "^ES[0-9]{10,12}$", message = "El código REGA debe ser ES seguido de 10 a 12 dígitos.")
         String regaCode,
         @NotNull(message = "La orientación productiva es obligatoria.")
         Species mainSpecies,

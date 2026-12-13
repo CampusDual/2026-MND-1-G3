@@ -1,61 +1,244 @@
-<main class="home">
-  <header>
-    <span class="eyebrow">MI DÍA</span>
-    <h1>{{ greeting }}</h1>
-    <p>{{ queue().length === 0 ? 'Nadie por atender' : queue().length + ' por atender' }}</p>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">MI DÍA · {{ now() | date:"EEEE d 'de' MMMM" | uppercase }}</span>
+      <h1>{{ greeting }}</h1>
+    </div>
   </header>
-  <div class="columns">
-    <section aria-label="Pacientes de hoy">
-      @if (loading()) {
-        <p role="status">Cargando…</p>
-      } @else if (error()) {
-        <div class="panel" role="alert"><p>{{ error() }}</p><button type="button" (click)="load()">Reintentar</button></div>
-      } @else {
-        @if (next(); as current) {
-        <article class="panel current">
-          <small>Siguiente · {{ current.startsAt | date:'HH:mm' }}</small>
-          <h2><a [routerLink]="['/clinica/pacientes', current.patientId]">{{ current.patientName }}</a></h2>
-          <p>{{ current.title }}</p>
-          <div class="actions">
-            <a class="primary" [routerLink]="['/clinica/pacientes', current.patientId]">Abrir ficha</a>
-            <button type="button" [disabled]="busy()" (click)="close(current, 'COMPLETED')">Completar</button>
-            @if (isPast(current)) {
-              <button type="button" [disabled]="busy()" (click)="close(current, 'NO_SHOW')">No vino</button>
-            }
-          </div>
-        </article>
-        @for (item of queue().slice(1); track item.id) {
-          <article class="panel row">
-            <strong>{{ item.startsAt | date:'HH:mm' }}</strong>
-            <span><a [routerLink]="['/clinica/pacientes', item.patientId]">{{ item.patientName }}</a> · {{ item.title }}</span>
-            @if (isPast(item)) {
-              <button type="button" [disabled]="busy()" (click)="close(item, 'NO_SHOW')">No vino</button>
-            }
-          </article>
-        }
-      } @else {
-        <div class="panel">
-          <p>No queda nadie por atender.</p>
-          @if (tomorrow().length) {
-            <h2>Mañana · {{ tomorrow().length }} {{ tomorrow().length === 1 ? 'cita' : 'citas' }}</h2>
-            @for (item of tomorrow().slice(0, 5); track item.id) {
-              <p>{{ item.startsAt | date:'HH:mm' }} · {{ item.patientName }} · {{ item.title }}</p>
-            }
+
+  <div class="tiles" role="group" aria-label="Resumen del día">
+    <button type="button" class="tile" [class.on]="open() === 'at'" [attr.aria-expanded]="open() === 'at'"
+      aria-controls="inicio-detalle" (click)="toggle('at')">
+      <svg lucideChevronDown class="chev" aria-hidden="true" [strokeWidth]="1.75"></svg>
+      <span class="label"><svg lucideCheck aria-hidden="true" [strokeWidth]="1.75"></svg>Atendidos hoy</span>
+      <strong>{{ loading() ? '…' : summary().done + ' / ' + summary().total }}</strong>
+      <span class="hint">{{ loading() ? 'Cargando' : attendedHint() }}</span>
+    </button>
+    <button type="button" class="tile" [class.on]="open() === 'av'" [attr.aria-expanded]="open() === 'av'"
+      aria-controls="inicio-detalle" (click)="toggle('av')">
+      <svg lucideChevronDown class="chev" aria-hidden="true" [strokeWidth]="1.75"></svg>
+      <span class="label"><svg lucidePhone aria-hidden="true" [strokeWidth]="1.75"></svg>Avisos por atender</span>
+      <strong [class.alert]="noticeTotals().vencidos > 0">{{ noticesLoading() ? '…' : noticesTotal() }}</strong>
+      <span class="hint">{{ noticesLoading() ? 'Cargando' : noticesTotal() ? noticesHint() : 'Todo al día' }}</span>
+    </button>
+    <button type="button" class="tile" [class.on]="open() === 'sc'" [attr.aria-expanded]="open() === 'sc'"
+      aria-controls="inicio-detalle" (click)="toggle('sc')">
+      <svg lucideChevronDown class="chev" aria-hidden="true" [strokeWidth]="1.75"></svg>
+      <span class="label"><svg lucideClockAlert aria-hidden="true" [strokeWidth]="1.75"></svg>Citas sin cerrar</span>
+      <strong>{{ loading() ? '…' : unclosed().length }}</strong>
+      <span class="hint">{{ loading() ? 'Cargando' : unclosed().length ? unclosedHint() : 'Todo al día' }}</span>
+    </button>
+    <button type="button" class="tile" [class.on]="open() === 'sk'" [attr.aria-expanded]="open() === 'sk'"
+      aria-controls="inicio-detalle" (click)="toggle('sk')">
+      <svg lucideChevronDown class="chev" aria-hidden="true" [strokeWidth]="1.75"></svg>
+      <span class="label"><svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg>Stock bajo</span>
+      <strong [class.alert]="soldOut() > 0">{{ lowStock().length }}</strong>
+      <span class="hint">{{ lowStock().length ? (soldOut() ? soldOut() + ' agotado' : 'Por debajo del mínimo') : 'Nada que pedir' }}</span>
+    </button>
+  </div>
+
+  @if (open(); as panel) {
+    <section id="inicio-detalle" class="panel detalle" role="region" aria-label="Detalle de la tarjeta">
+      @switch (panel) {
+        @case ('at') {
+          <div class="sec"><h2>Atendidos hoy</h2><span class="muted">Sin contar las citas canceladas</span></div>
+          @if (closedToday().length === 0) {
+            <p class="vacio">Todavía no has cerrado ninguna cita de hoy.</p>
+          } @else {
+            <div class="lista" tabindex="0" role="region" aria-label="Citas cerradas hoy, lista desplazable">
+              @for (item of closedToday(); track item.id) {
+                <div class="fila">
+                  <span class="time">{{ item.startsAt | date:'HH:mm' }}</span>
+                  <span class="who"><strong>{{ item.patientName }}</strong><small>{{ item.title }}</small></span>
+                  <span class="pill" [class.ok]="item.status === 'COMPLETED'">{{ item.status === 'COMPLETED' ? 'Atendida' : 'No vino' }}</span>
+                  <a class="btn" [routerLink]="['/clinica/pacientes', item.patientId]">Abrir ficha</a>
+                </div>
+              }
+            </div>
           }
-          <a routerLink="/clinica/agenda">Ver la agenda</a>
-        </div>
+          <footer class="pie">
+            <span class="muted">Es solo un resumen: las citas por atender están en la jornada, debajo.</span>
+            <a class="btn" routerLink="/clinica/agenda">Ver agenda de hoy</a>
+          </footer>
+        }
+        @case ('av') {
+          <div class="sec">
+            <h2>Avisos por atender</h2>
+            <span class="muted">{{ noticesTotal() }} abiertos · el más atrasado primero, los del mismo tutor seguidos</span>
+          </div>
+          @if (noticesError()) {
+            <p class="error" role="alert">{{ noticesError() }} <button type="button" class="btn" (click)="reloadNotices()">Reintentar</button></p>
+          } @else if (noticesLoading()) {
+            <p class="vacio" role="status">Cargando…</p>
+          } @else if (avisos().length === 0) {
+            <p class="vacio">No queda ningún aviso por atender hoy.</p>
+          } @else {
+            <div class="lista" tabindex="0" role="region" aria-label="Avisos por atender, lista desplazable">
+              @for (aviso of avisos(); track aviso.id; let i = $index) {
+                <app-inicio-aviso-fila [aviso]="aviso" [destacado]="i === 0"
+                  [mismoTutor]="i > 0 && avisos()[i - 1].propietarioId === aviso.propietarioId" />
+              }
+            </div>
+          }
+          <footer class="pie">
+            <span class="muted">
+              @if (noticesHidden() > 0) {
+                Se muestran {{ avisos().length }} de {{ noticesTotal() }}; el resto, en Avisos.
+              } @else {
+                Semana, próximos, con cita y archivo, en Avisos.
+              }
+            </span>
+            <a class="btn" routerLink="/clinica/avisos">Abrir Avisos</a>
+          </footer>
+        }
+        @case ('sc') {
+          <div class="sec"><h2>Citas sin cerrar</h2><span class="muted">Ya terminaron y nadie las marcó como atendidas ni como ausentes</span></div>
+          @if (unclosed().length === 0) {
+            <p class="vacio">Todo al día. No hay citas por cerrar.</p>
+          } @else {
+            <div class="lista" tabindex="0" role="region" aria-label="Citas sin cerrar, lista desplazable">
+              @for (item of unclosed(); track item.id) {
+                <div class="fila">
+                  <span class="time wide">{{ dayLabel(item) }} {{ item.startsAt | date:'HH:mm' }}</span>
+                  <span class="who">
+                    <a [routerLink]="['/clinica/pacientes', item.patientId]"><strong>{{ item.patientName }}</strong></a>
+                    <small>{{ item.title }}@if (item.status === 'IN_PROGRESS') { · se quedó en consulta }</small>
+                  </span>
+                  <span class="acciones">
+                    <button type="button" class="btn outline" [disabled]="busy()" (click)="close(item, 'COMPLETED')">Completada</button>
+                    @if (item.status !== 'IN_PROGRESS') {
+                      <button type="button" class="btn" [disabled]="busy()" (click)="close(item, 'NO_SHOW')">No vino</button>
+                    }
+                  </span>
+                </div>
+              }
+            </div>
+          }
+          <footer class="pie">
+            <span class="muted">Reabrir o reprogramar se hace desde la agenda.</span>
+            <a class="btn" routerLink="/clinica/agenda">Ir a la agenda</a>
+          </footer>
+        }
+        @case ('sk') {
+          <div class="sec"><h2>Stock bajo</h2><span class="muted">En o por debajo del mínimo</span></div>
+          @if (lowStock().length === 0) {
+            <p class="vacio">Nada que reponer ahora mismo.</p>
+          } @else {
+            <div class="lista" tabindex="0" role="region" aria-label="Medicamentos con stock bajo, lista desplazable">
+              @for (item of lowStock(); track item.id) {
+                <div class="fila">
+                  <span class="who"><strong>{{ item.name }}</strong></span>
+                  <span class="pill" [class.danger]="item.state === 'out'" [class.warn]="item.state === 'low'">
+                    @if (item.state === 'out') { Agotado } @else { Quedan {{ item.stock | number:'1.0-2' }} {{ unitLabel(item.unit, item.stock) }} }
+                    @if (item.minStock !== null) { · mínimo {{ item.minStock | number:'1.0-2' }} }
+                  </span>
+                  <span class="acciones">
+                    @if (receiving() === item.id) {
+                      <input type="text" inputmode="decimal" placeholder="Cantidad" aria-label="Cantidad recibida"
+                        [value]="receiveQty()" (input)="receiveQty.set($any($event.target).value)"
+                        (keydown.enter)="confirmReceive(item)">
+                      <span class="muted">{{ unitLabel(item.unit, 2) }}</span>
+                      <button type="button" class="btn primary" [disabled]="receiveBusy()" (click)="confirmReceive(item)">Registrar</button>
+                      <button type="button" class="btn quiet" (click)="cancelReceive()">Cancelar</button>
+                    } @else {
+                      <button type="button" class="btn primary" (click)="startReceive(item)">Registrar entrada</button>
+                    }
+                  </span>
+                  @if (receiving() === item.id && receiveError()) {
+                    <p class="error full" role="alert">{{ receiveError() }}</p>
+                  }
+                </div>
+              }
+            </div>
+          }
+          <footer class="pie">
+            <span class="muted">Movimientos y mínimos, en Inventario.</span>
+            <a class="btn" routerLink="/clinica/inventario">Abrir inventario</a>
+          </footer>
         }
       }
     </section>
-    <aside class="panel" aria-label="Pendientes">
-      <h2>Pendientes</h2>
-      @if (noticesToday() > 0) {
-        <p><a routerLink="/clinica/avisos">Llamar: {{ noticesToday() }} {{ noticesToday() === 1 ? 'aviso' : 'avisos' }} de hoy</a></p>
-      }
-      @if (lowStock() > 0) {
-        <p><a routerLink="/clinica/inventario">Pedir {{ lowStock() }} {{ lowStock() === 1 ? 'medicamento' : 'medicamentos' }} (stock bajo)</a></p>
-      }
-      @if (noticesToday() === 0 && lowStock() === 0) { <p>Nada pendiente.</p> }
-    </aside>
-  </div>
+  } @else {
+    <p class="hint-open">Pulsa una tarjeta para ver el detalle y lo que puedes hacer con él.</p>
+  }
+
+  <section class="panel jornada" aria-label="Jornada de hoy">
+    <div class="sec"><h2>Jornada de hoy</h2><span class="muted">Citas por hora y hora actual</span></div>
+    @if (loading()) {
+      <p class="vacio" role="status">Cargando…</p>
+    } @else if (error()) {
+      <p class="error" role="alert">{{ error() }} <button type="button" class="btn" (click)="load()">Reintentar</button></p>
+    } @else if (entries().length === 0) {
+      <p class="vacio">Hoy no hay citas. <a routerLink="/clinica/agenda">Ver la agenda</a></p>
+    } @else {
+      <ol class="tl">
+        @for (entry of entries(); track $index) {
+          @if (entry.kind === 'now') {
+            <li class="nowline">Ahora · {{ now() | date:'HH:mm' }}</li>
+          } @else if (entry.kind === 'gap') {
+            <li class="gap">{{ entry.label }}</li>
+          } @else {
+            <li class="slot" [attr.data-slot]="entry.slot">
+              <span class="dot"></span>
+              <div class="blk">
+                <span class="time">{{ entry.item.startsAt | date:'HH:mm' }}
+                  @if (longLabel(entry.item); as long) { <small>{{ long }}</small> }
+                </span>
+                <span class="who">
+                  <a [routerLink]="['/clinica/pacientes', entry.item.patientId]"><strong>{{ entry.item.patientName }}</strong></a>
+                  <small>{{ entry.item.title }}@if (entry.item.ownerName) { · {{ entry.item.ownerName }} }</small>
+                </span>
+                <span class="acciones">
+                  @switch (entry.slot) {
+                    @case ('done') { <span class="pill ok">Atendida</span> }
+                    @case ('noshow') { <span class="pill">No vino</span> }
+                    @case ('late') {
+                      <span class="pill warn">Por cerrar</span>
+                      <button type="button" class="btn outline" [disabled]="busy()" (click)="close(entry.item, 'COMPLETED')">Completada</button>
+                      <button type="button" class="btn" [disabled]="busy()" (click)="close(entry.item, 'NO_SHOW')">No vino</button>
+                    }
+                    @case ('live') {
+                      <span class="pill solid">En consulta</span>
+                      <a class="btn primary" [routerLink]="['/clinica/pacientes', entry.item.patientId]"
+                        [queryParams]="{ atender: entry.item.id }">Completar</a>
+                      <button type="button" class="btn quiet" [disabled]="busy()" (click)="close(entry.item, 'COMPLETED')">Cerrar sin consulta</button>
+                    }
+                    @case ('now') {
+                      <span class="pill solid">Toca ahora</span>
+                      <button type="button" class="btn primary" [disabled]="busy()" (click)="attend(entry.item)">Atender</button>
+                      <button type="button" class="btn quiet" [disabled]="busy()" (click)="close(entry.item, 'NO_SHOW')">No vino</button>
+                    }
+                    @case ('next') {
+                      <span class="muted">{{ until(entry.item) }}</span>
+                      <button type="button" class="btn" [disabled]="busy()" (click)="attend(entry.item)">Atender</button>
+                    }
+                  }
+                </span>
+              </div>
+            </li>
+          }
+        }
+      </ol>
+    }
+
+    <div class="sec manana">
+      <h2>Mañana</h2>
+      <span class="muted">
+        @if (tomorrow().length) {
+          {{ tomorrow().length }} {{ tomorrow().length === 1 ? 'cita' : 'citas' }} · primera a las {{ tomorrow()[0].startsAt | date:'HH:mm' }}
+        } @else {
+          Sin citas
+        }
+      </span>
+    </div>
+    @for (item of tomorrow().slice(0, 5); track item.id) {
+      <div class="fila">
+        <span class="time">{{ item.startsAt | date:'HH:mm' }}</span>
+        <span class="who"><strong>{{ item.patientName }}</strong><small>{{ item.title }}</small></span>
+      </div>
+    }
+    @if (tomorrow().length > 5) {
+      <p class="muted">y {{ tomorrow().length - 5 }} más. <a routerLink="/clinica/agenda">Ver la agenda</a></p>
+    }
+  </section>
 </main>

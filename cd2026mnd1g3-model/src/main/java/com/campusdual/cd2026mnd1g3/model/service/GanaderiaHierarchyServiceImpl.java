@@ -4,6 +4,10 @@ import com.campusdual.cd2026mnd1g3.api.dto.AnimalDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaAnimalPageDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmSummaryDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaGroupDto;
+import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaRetiradaDto;
+import com.campusdual.cd2026mnd1g3.model.entity.ProtocolEventEntity;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaSubtypeDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmPageDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AltaGanaderiaAnimalRequestDto;
@@ -25,7 +29,6 @@ import com.campusdual.cd2026mnd1g3.model.repository.GanaderiaHierarchyRepository
 import com.campusdual.cd2026mnd1g3.model.repository.ProtocolEventRepository;
 import org.springframework.data.domain.Page;
 import com.campusdual.cd2026mnd1g3.model.repository.AnimalRepository;
-import com.campusdual.cd2026mnd1g3.api.enums.HealthStatus;
 import org.springframework.security.access.AccessDeniedException;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
@@ -40,9 +43,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
-import org.springframework.data.domain.Page;
-import com.campusdual.cd2026mnd1g3.model.entity.ProtocolEventEntity;
-import com.campusdual.cd2026mnd1g3.api.enums.EventStatus;
 
 @Service
 @Transactional(readOnly = true)
@@ -52,17 +52,20 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
     private final AlertaSistemaRepository alertRepository;
     private final ProtocolEventRepository protocolRepository;
     private final AnimalRepository animalRepository;
+    private final ProtocoloCiclicoService protocoloService;
 
     public GanaderiaHierarchyServiceImpl(FarmRepository farmRepository,
                                          GanaderiaHierarchyRepository hierarchyRepository,
                                          AlertaSistemaRepository alertRepository,
                                          ProtocolEventRepository protocolRepository,
-                                         AnimalRepository animalRepository) {
+                                         AnimalRepository animalRepository,
+                                         ProtocoloCiclicoService protocoloService) {
         this.farmRepository = farmRepository;
         this.hierarchyRepository = hierarchyRepository;
         this.alertRepository = alertRepository;
         this.protocolRepository = protocolRepository;
         this.animalRepository = animalRepository;
+        this.protocoloService = protocoloService;
     }
 
     @Override
@@ -108,7 +111,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         farm.setNotes(trimToNull(request.notes()));
         farm.setClinicaId(clinicaId);
         FarmEntity savedFarm = farmRepository.save(farm);
-        return toFarmSummary(clinicaId, savedFarm, Map.of());
+        return toFarmSummary(clinicaId, savedFarm, Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     @Override
@@ -127,9 +130,26 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
         Page<FarmEntity> page = farmRepository.findHierarchyPage(
                 clinicaId, normalizedSearch, deterministic);
+        // Tres consultas para toda la página en vez de tres por explotación.
+        List<Long> farmIds = page.getContent().stream().map(FarmEntity::getId).toList();
+        Map<Long, List<Object[]>> subtypes = new HashMap<>();
+        Map<Long, Long> alerts = new HashMap<>();
+        Map<Long, Long> pending = new HashMap<>();
+        if (!farmIds.isEmpty()) {
+            for (Object[] row : hierarchyRepository.headsBySubtypeForFarms(clinicaId, farmIds)) {
+                subtypes.computeIfAbsent(((Number) row[0]).longValue(), id -> new ArrayList<>()).add(row);
+            }
+            for (Object[] row : alertRepository.countActiveByFarms(
+                    clinicaId, farmIds, java.time.LocalDateTime.now())) {
+                alerts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+            for (Object[] row : protocolRepository.countPendingByFarms(clinicaId, farmIds)) {
+                pending.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+        }
         return new GanaderiaFarmPageDto(
                 page.getContent().stream()
-                        .map(farm -> toFarmSummary(clinicaId, farm, heads))
+                        .map(farm -> toFarmSummary(clinicaId, farm, heads, subtypes, alerts, pending))
                         .toList(),
                 page.getNumber(), page.getSize(),
                 page.getTotalElements(), page.getTotalPages());
@@ -148,17 +168,21 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         long total = rows.stream()
                 .mapToLong(row -> ((Number) row[1]).longValue())
                 .sum();
+        // Alertas y pendientes son de la explotación, no del grupo: se calculan una sola vez.
+        long alerts = countAlerts(clinicaId, farmId);
+        long pending = countPending(clinicaId, farmId);
         List<GanaderiaGroupDto> groups = new ArrayList<>();
         for (Object[] row : rows) {
-            String label = type == GanaderiaGroupType.ESTADO_SANITARIO
-                    ? stateLabel(row[0])
-                    : String.valueOf(row[0]);
+            boolean byState = type == GanaderiaGroupType.ESTADO_SANITARIO;
+            String id = byState ? ((EstadoSanitario) row[0]).name() : String.valueOf(row[0]);
+            String label = byState ? stateLabel((EstadoSanitario) row[0]) : id;
             long heads = ((Number) row[1]).longValue();
             double percentage = total == 0 ? 0 : heads * 100.0 / total;
-            groups.add(new GanaderiaGroupDto(
-                    label, label, heads, percentage,
-                    countAlerts(clinicaId, farmId),
-                    countPending(clinicaId, farmId)));
+            groups.add(new GanaderiaGroupDto(id, label, heads, percentage, alerts, pending));
+        }
+        if (type == GanaderiaGroupType.ESTADO_SANITARIO) {
+            groups.sort(java.util.Comparator.comparingInt(
+                    group -> EstadoSanitario.valueOf(group.groupId()).ordinal()));
         }
         return groups;
     }
@@ -178,7 +202,12 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         Page<AnimalEntity> page;
         String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
         if (type == GanaderiaGroupType.ESTADO_SANITARIO) {
-            EstadoSanitario state = EstadoSanitario.valueOf(groupId);
+            EstadoSanitario state;
+            try {
+                state = EstadoSanitario.valueOf(groupId);
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException("El estado sanitario indicado no existe");
+            }
             page = hierarchyRepository.findStatePage(
                     clinicaId, farmId, state, normalizedSearch, deterministic);
         } else {
@@ -194,6 +223,29 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
     }
 
     @Override
+    public List<GanaderiaRetiradaDto> findRetiradas(Long clinicaId, Long farmId) {
+        validateFarm(clinicaId, farmId);
+        List<ProtocolEventEntity> eventos = protocolRepository.findConRetirada(clinicaId, farmId);
+        LocalDate hoy = LocalDate.now();
+        return animalRepository.findEnRetirada(clinicaId, farmId).stream().map(animal -> {
+            LocalDate fin = animal.getFechaFinRetirada();
+            // El protocolo que la originó: del propio animal o de toda la explotación, con esa misma fecha de fin.
+            ProtocolEventEntity origen = fin == null ? null : eventos.stream()
+                    .filter(e -> fin.equals(e.getWithdrawalEndDate())
+                            && (e.getAnimal() == null || e.getAnimal().getId().equals(animal.getId())))
+                    .findFirst().orElse(null);
+            LocalDate inicio = origen == null ? null
+                    : origen.getWithdrawalDays() > 0 ? fin.minusDays(origen.getWithdrawalDays())
+                    : origen.getApplicationDate();
+            return new GanaderiaRetiradaDto(animal.getId(), animal.getEarTag(), animal.getName(),
+                    animal.getSubtipo(), animal.getUbicacion(),
+                    origen == null ? null : origen.getMedication(),
+                    origen == null ? null : origen.getTitle(), inicio, fin,
+                    fin == null ? null : Math.max(0, ChronoUnit.DAYS.between(hoy, fin)));
+        }).toList();
+    }
+
+    @Override
     @Transactional
     public AnimalDto altaAnimal(Long clinicaId, Long farmId,
                                 AltaGanaderiaAnimalRequestDto request) {
@@ -205,21 +257,19 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         if (crotal.isBlank()) {
             throw new IllegalArgumentException("El crotal o identificador de lote es obligatorio");
         }
-        if (animalRepository.existsByFarmIdAndEarTagIgnoreCase(farmId, crotal)) {
-            throw new IllegalArgumentException(
-                    "Ya existe ese crotal dentro de la explotacion");
+        // El crotal es único en toda la base de datos (un animal no puede estar en dos explotaciones).
+        if (animalRepository.existsByEarTagIgnoreCase(crotal)) {
+            throw new IllegalArgumentException("Ya existe un animal con ese crotal");
         }
 
         AnimalEntity animal = new AnimalEntity();
         animal.setEarTag(crotal);
         animal.setName(request.nombre() == null ? null : request.nombre().trim());
         animal.setSpecies(request.especie() == null ? farm.getMainSpecies() : request.especie());
-        animal.setBirthDate(LocalDate.now());
-        animal.setHealthStatus(HealthStatus.HEALTHY);
         animal.setEstadoSanitario(request.estadoSanitario() == null
                 ? EstadoSanitario.SANO : request.estadoSanitario());
-        animal.setSubtipo(normalizeOptional(request.subtipo()));
-        animal.setUbicacion(normalizeOptional(request.ubicacion()));
+        animal.setSubtipo(canonical(request.subtipo(), animalRepository.findSubtipos(clinicaId, farmId)));
+        animal.setUbicacion(canonical(request.ubicacion(), animalRepository.findUbicaciones(clinicaId, farmId)));
         animal.setCantidadCabezas(request.cabezas() == null ? 1 : request.cabezas());
         animal.setClinicaId(clinicaId);
         animal.setFarm(farm);
@@ -235,6 +285,8 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         if (request == null || request.animalIds() == null || request.animalIds().isEmpty()) {
             throw new IllegalArgumentException("Debe seleccionar al menos un animal");
         }
+        List<String> subtipos = animalRepository.findSubtipos(clinicaId, farmId);
+        List<String> ubicaciones = animalRepository.findUbicaciones(clinicaId, farmId);
         for (Long animalId : request.animalIds()) {
             AnimalEntity animal = animalRepository.findById(animalId)
                     .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
@@ -244,13 +296,13 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
                         "El animal no pertenece a la explotacion indicada");
             }
             if (request.subtipo() != null) {
-                animal.setSubtipo(normalizeOptional(request.subtipo()));
+                animal.setSubtipo(canonical(request.subtipo(), subtipos));
             }
             if (request.ubicacion() != null) {
-                animal.setUbicacion(normalizeOptional(request.ubicacion()));
+                animal.setUbicacion(canonical(request.ubicacion(), ubicaciones));
             }
             if (request.estadoSanitario() != null) {
-                animal.setEstadoSanitario(request.estadoSanitario());
+                protocoloService.cambiarEstado(animal, request.estadoSanitario(), null);
             }
             animalRepository.save(animal);
         }
@@ -262,21 +314,13 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         FarmEntity farm = validateFarmEntity(clinicaId, farmId);
         LinkedHashSet<String> subtipos = new LinkedHashSet<>();
         subtipos.add("Sin clasificar");
-        animalRepository.findDistinctByClinicaIdAndFarmIdAndSubtipoIsNotNull(
-                        clinicaId, farmId).stream()
-                .map(AnimalEntity::getSubtipo)
-                .filter(value -> value != null && !value.isBlank())
-                .map(this::normalizeDisplay)
+        animalRepository.findSubtipos(clinicaId, farmId).stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .forEach(subtipos::add);
 
         LinkedHashSet<String> ubicaciones = new LinkedHashSet<>();
         ubicaciones.add("Sin ubicación");
-        animalRepository.findDistinctByClinicaIdAndFarmIdAndUbicacionIsNotNull(
-                        clinicaId, farmId).stream()
-                .map(AnimalEntity::getUbicacion)
-                .filter(value -> value != null && !value.isBlank())
-                .map(this::normalizeDisplay)
+        animalRepository.findUbicaciones(clinicaId, farmId).stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .forEach(ubicaciones::add);
 
@@ -289,22 +333,24 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
 
     private GanaderiaFarmSummaryDto toFarmSummary(Long clinicaId,
                                                   FarmEntity farm,
-                                                  Map<Long, Long> heads) {
+                                                  Map<Long, Long> heads,
+                                                  Map<Long, List<Object[]>> subtypeRows,
+                                                  Map<Long, Long> alerts,
+                                                  Map<Long, Long> pending) {
         long total = heads.getOrDefault(farm.getId(), 0L);
-        List<GanaderiaSubtypeDto> subtypes = hierarchyRepository
-                .headsBySubtype(clinicaId, farm.getId()).stream()
+        List<GanaderiaSubtypeDto> subtypes = subtypeRows.getOrDefault(farm.getId(), List.of()).stream()
                 .map(row -> {
-                    long count = ((Number) row[1]).longValue();
+                    long count = ((Number) row[2]).longValue();
                     double percentage = total == 0 ? 0 : count * 100.0 / total;
-                    String label = String.valueOf(row[0]);
+                    String label = String.valueOf(row[1]);
                     return new GanaderiaSubtypeDto(label, label, count, percentage);
                 })
                 .toList();
         return new GanaderiaFarmSummaryDto(
                 farm.getId(), farm.getId(), clinicaId, farm.getName(),
                 farm.getRegaCode(), farm.getMainSpecies(), farm.getMunicipality(), total, subtypes,
-                countAlerts(clinicaId, farm.getId()),
-                countPending(clinicaId, farm.getId()));
+                alerts.getOrDefault(farm.getId(), 0L),
+                pending.getOrDefault(farm.getId(), 0L));
     }
 
     private String trimToNull(String value) {
@@ -335,8 +381,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
                 throw new AccessDeniedException(
                         "El animal no pertenece a la explotacion indicada");
             }
-            animal.setEstadoSanitario(request.estadoSanitario());
-            animalRepository.save(animal);
+            protocoloService.cambiarEstado(animal, request.estadoSanitario(), request.fechaFinRetirada());
             updated++;
         }
         return updated;
@@ -346,33 +391,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
     @Transactional
     public int aplicarProtocoloMasivo(Long clinicaId, Long farmId,
                                       GanaderiaProtocoloMasivoRequestDto request) {
-        FarmEntity farm = validateFarmEntity(clinicaId, farmId);
-        if (request == null || request.animalIds() == null || request.animalIds().isEmpty()) {
-            throw new IllegalArgumentException("Debe seleccionar al menos un animal");
-        }
-        int created = 0;
-        for (Long animalId : request.animalIds()) {
-            AnimalEntity animal = animalRepository.findById(animalId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
-            if (!animal.getClinicaId().equals(clinicaId)
-                    || !animal.getFarm().getId().equals(farmId)) {
-                throw new AccessDeniedException(
-                        "El animal no pertenece a la explotacion indicada");
-            }
-            ProtocolEventEntity event = new ProtocolEventEntity();
-            event.setEventType(request.eventType());
-            event.setTitle(request.title());
-            event.setApplicationDate(request.applicationDate());
-            event.setWithdrawalDays(request.withdrawalDays());
-            event.setWithdrawalEndDate(request.withdrawalEndDate());
-            event.setNextCycleDays(request.nextCycleDays() == null ? 0 : request.nextCycleDays());
-            event.setStatus(EventStatus.PROGRAMADO);
-            event.setAnimal(animal);
-            event.setFarm(farm);
-            protocolRepository.save(event);
-            created++;
-        }
-        return created;
+        return protocoloService.registrarProtocoloMasivo(clinicaId, farmId, request);
     }
 
     @Override
@@ -402,8 +421,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         }
         return farmRepository.findById(farmId)
                 .filter(farm -> farm.getClinicaId().equals(clinicaId))
-                .orElseThrow(() -> new AccessDeniedException(
-                        "La explotacion no pertenece a la clinica"));
+                .orElseThrow(() -> new ResourceNotFoundException("Explotacion", farmId));
     }
 
     private String normalizeToken(String value) {
@@ -411,67 +429,60 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         return value.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
+    /** Texto limpio de subtipo/ubicación: sin espacios sobrantes y null para «sin clasificar». */
     private String normalizeOptional(String value) {
         if (value == null) return null;
-        String normalized = value.trim();
+        String normalized = value.trim().replaceAll("\\s+", " ");
         if (normalized.isEmpty()
                 || normalized.equalsIgnoreCase("Sin clasificar")
                 || normalized.equalsIgnoreCase("Sin ubicación")
                 || normalized.equalsIgnoreCase("Sin ubicacion")) {
             return null;
         }
-        return normalized.toUpperCase(java.util.Locale.ROOT)
-                .replace('Á', 'A')
-                .replace('É', 'E')
-                .replace('Í', 'I')
-                .replace('Ó', 'O')
-                .replace('Ú', 'U')
-                .replace(' ', '_');
+        return normalized;
     }
 
-    private String normalizeDisplay(String value) {
-        if (value == null) return "";
-        String normalized = value.toUpperCase(java.util.Locale.ROOT)
-                .replace('_', ' ');
-        if (normalized.length() == 1) {
-            return normalized;
-        }
-        return normalized.substring(0, 1)
-                + normalized.substring(1).toLowerCase(java.util.Locale.ROOT);
+    /** Reutiliza la grafía que la explotación ya usa («vaca lechera» → «Vaca lechera»). */
+    private String canonical(String value, List<String> existing) {
+        String normalized = normalizeOptional(value);
+        if (normalized == null) return null;
+        String key = fold(normalized);
+        return existing.stream().filter(candidate -> fold(candidate).equals(key))
+                .findFirst().orElse(normalized);
+    }
+
+    private String fold(String value) {
+        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     private List<String> recommendedSubtypes(com.campusdual.cd2026mnd1g3.api.enums.Species species) {
         if (species == com.campusdual.cd2026mnd1g3.api.enums.Species.OVINO
                 || species == com.campusdual.cd2026mnd1g3.api.enums.Species.PORCINO) {
-            return List.of("MADRES", "CEBO", "TRANSICION", "RECRIA", "TERNEROS", "SECAS");
+            return List.of("Madres", "Cebo", "Transición", "Recría", "Terneros", "Secas");
         }
-        return List.of("ORDEÑO", "RECRIA", "TERNEROS", "SECAS", "CEBO", "MADRES", "TRANSICION");
+        return List.of("Ordeño", "Recría", "Terneros", "Secas", "Cebo", "Madres", "Transición");
     }
 
     private List<String> recommendedLocations() {
-        return List.of("NAVE_1", "NAVE_2", "CORRAL_A", "PARCELA_NORTE", "ENFERMERIA");
+        return List.of("Nave 1", "Nave 2", "Corral A", "Parcela norte", "Enfermería");
     }
 
     private long countAlerts(Long clinicaId, Long farmId) {
-        return alertRepository.countActiveByFarm(clinicaId, farmId);
+        return alertRepository.countActiveByFarm(clinicaId, farmId, java.time.LocalDateTime.now());
     }
 
     private long countPending(Long clinicaId, Long farmId) {
         return protocolRepository.countPendingByFarm(clinicaId, farmId);
     }
 
-    private boolean containsFolded(String value, String search) {
-        return value != null && value.toLowerCase(java.util.Locale.ROOT)
-                .contains(search.toLowerCase(java.util.Locale.ROOT).trim());
-    }
-
-    private String stateLabel(Object state) {
-        if (state == null) return "SANO";
-        return switch (state.toString()) {
-            case "ENFERMO", "CUARENTENA" -> "Critico";
-            case "EN_TRATAMIENTO", "EN_RETIRADA_MEDICAMENTO" -> "En tratamiento";
-            case "SANO" -> "SANO";
-            default -> state.toString();
+    private String stateLabel(EstadoSanitario state) {
+        return switch (state) {
+            case SANO -> "Sano";
+            case EN_TRATAMIENTO -> "En tratamiento";
+            case EN_RETIRADA_MEDICAMENTO -> "En retirada de medicamento";
+            case ENFERMO -> "Enfermo";
+            case CUARENTENA -> "En cuarentena";
         };
     }
 

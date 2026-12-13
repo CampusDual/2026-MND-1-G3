@@ -10,7 +10,7 @@ export class AlertService implements OnDestroy {
   readonly alerts = new BehaviorSubject<AlertaSistema[]>([]);
   readonly connected = new BehaviorSubject<boolean>(false);
   private readonly client = new Client({
-    brokerURL: 'ws://localhost:8080/ws-vetcontrol',
+    brokerURL: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws-vetcontrol`,
     reconnectDelay: 3000,
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000
@@ -23,8 +23,9 @@ export class AlertService implements OnDestroy {
     };
     this.client.onConnect = () => {
       this.connected.next(true);
-      this.client.subscribe('/topic/alertas/1', (message: IMessage) => this.receive(message));
-      this.client.subscribe('/topic/ganaderia/1', (message: IMessage) => this.receive(message));
+      const clinicaId = this.auth.user()?.clinicaId ?? 1;
+      this.client.subscribe(`/topic/alertas/${clinicaId}`, (message: IMessage) => this.receive(message));
+      this.client.subscribe(`/topic/ganaderia/${clinicaId}`, (message: IMessage) => this.receive(message));
     };
     this.client.onDisconnect = () => this.connected.next(false);
     this.client.onWebSocketClose = () => this.connected.next(false);

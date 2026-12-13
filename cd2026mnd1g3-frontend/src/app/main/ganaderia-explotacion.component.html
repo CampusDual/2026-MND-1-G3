@@ -12,6 +12,7 @@
       <span class="eyebrow">ESPACIO AISLADO</span>
       @if (farmName()) {
         <h1>{{ farmName() }}</h1>
+        <small class="farm-kpis">{{ farmActiveAlerts() }} {{ farmActiveAlerts() === 1 ? 'alerta activa' : 'alertas activas' }} · {{ farmPendingActions() }} {{ farmPendingActions() === 1 ? 'actuación pendiente' : 'actuaciones pendientes' }}</small>
       }
     </div>
     @if (tab() === 'animales') {
@@ -27,6 +28,7 @@
   <nav class="farm-tabs" aria-label="Secciones de explotación">
     <button type="button" [class.active]="tab() === 'animales'" (click)="setTab('animales')">Animales</button>
     <button type="button" [class.active]="tab() === 'protocolos'" (click)="setTab('protocolos')">Protocolos</button>
+    <button type="button" [class.active]="tab() === 'retiradas'" (click)="setTab('retiradas')">Retiradas</button>
     <button type="button" [class.active]="tab() === 'alertas'" (click)="setTab('alertas')">Alertas</button>
   </nav>
 
@@ -46,7 +48,6 @@
         <button type="button" class="group-card" [class.active]="selectedGroup()?.groupId === group.groupId" (click)="selectGroup(group)">
           <strong>{{ group.label }}</strong>
           <span>{{ group.heads }} cabezas · {{ group.percentage | number:'1.0-1' }}%</span>
-          <small>{{ group.activeAlerts }} alertas · {{ group.pendingActions }} actuaciones</small>
         </button>
       }
     </section>
@@ -65,27 +66,25 @@
             <label>Asignar Subtipo
               <select [ngModel]="subtypeAction()" (ngModelChange)="subtypeAction.set($event)">
                 <option value="">Selecciona...</option>
-                @for (option of opciones().subtiposRecomendados; track option) { <option [value]="option">{{ option }}</option> }
-                @for (option of opciones().subtipos; track option) { <option [value]="option">{{ option }}</option> }
+                @for (option of subtypeChoices(); track option) { <option [value]="option">{{ option }}</option> }
               </select>
               <button type="button" (click)="aplicarSubtipoMasivo()">Aplicar</button>
             </label>
             <label>Asignar Ubicación
               <select [ngModel]="locationAction()" (ngModelChange)="locationAction.set($event)">
                 <option value="">Selecciona...</option>
-                @for (option of opciones().ubicacionesRecomendadas; track option) { <option [value]="option">{{ option }}</option> }
-                @for (option of opciones().ubicaciones; track option) { <option [value]="option">{{ option }}</option> }
+                @for (option of locationChoices(); track option) { <option [value]="option">{{ option }}</option> }
               </select>
               <button type="button" (click)="aplicarUbicacionMasiva()">Aplicar</button>
             </label>
             <label>Estado sanitario
               <select [ngModel]="bulkHealthStatus()" (ngModelChange)="bulkHealthStatus.set($event)">
-                <option value="SANO">SANO</option>
-                <option value="EN_TRATAMIENTO">EN_TRATAMIENTO</option>
-                <option value="EN_RETIRADA_MEDICAMENTO">EN_RETIRADA_MEDICAMENTO</option>
-                <option value="ENFERMO">ENFERMO</option>
-                <option value="CUARENTENA">CUARENTENA</option>
+                @for (status of healthStatuses; track status) { <option [value]="status">{{ estadoLabel(status) }}</option> }
               </select>
+              @if (bulkHealthStatus() === 'EN_RETIRADA_MEDICAMENTO') {
+                <input type="date" aria-label="Fin de la retirada (opcional)" [ngModel]="bulkFinRetirada()"
+                  (ngModelChange)="bulkFinRetirada.set($event)">
+              }
               <button type="button" (click)="aplicarEstadoMasivo()">Aplicar</button>
             </label>
             <label>Vacunación / revisión
@@ -114,7 +113,7 @@
                   <td>{{ animal.name || 'Sin nombre' }}</td>
                   <td>{{ animal.subtipo || 'Sin clasificar' }}</td>
                   <td>{{ animal.ubicacion || 'Sin ubicación' }}</td>
-                  <td>{{ animal.estadoSanitario || 'Sin estado' }}</td>
+                  <td>{{ estadoLabel(animal.estadoSanitario) }}@if (animal.fechaFinRetirada) { <small class="until"> · hasta {{ animal.fechaFinRetirada | date:'dd/MM/yyyy' }}</small> }</td>
                   <td>{{ animal.cantidadCabezas || 1 }}</td>
                 </tr>
               }
@@ -151,22 +150,15 @@
           <label>Fecha
             <input type="date" [ngModel]="protocolDate()" (ngModelChange)="protocolDate.set($event)" name="applicationDate" required>
           </label>
-          <label>Animal de esta explotación (opcional)
-            <select [ngModel]="protocolAnimalId()" (ngModelChange)="protocolAnimalId.set($event)" name="animalId">
-              <option [ngValue]="null">Toda la explotación</option>
-              @for (animal of protocolAnimals(); track animal.id) {
-                <option [ngValue]="animal.id">{{ animal.earTag }} · {{ animal.name || 'Sin nombre' }}</option>
-              }
-            </select>
-          </label>
           <div class="animal-lookup">
-            <label>Buscar animal por crotal
+            <label>Animal (opcional; sin elegir, afecta a toda la explotación)
               <input [ngModel]="protocolAnimalSearch()" (ngModelChange)="protocolAnimalSearch.set($event)" name="animalSearch">
             </label>
             <button type="button" (click)="searchProtocolAnimal()">Buscar en esta explotación</button>
           </div>
           @if (protocolAnimalMatch(); as animal) {
-            <p class="lookup-result">Seleccionado: {{ animal.earTag }} · {{ animal.name || 'Sin nombre' }}</p>
+            <p class="lookup-result">Seleccionado: {{ animal.earTag }} · {{ animal.name || 'Sin nombre' }}
+              <button type="button" class="link-action" (click)="clearProtocolAnimal()">Quitar</button></p>
           }
           <label>Medicamento (opcional)
             <select [ngModel]="protocolMedicationMode() === 'manual' ? 'manual' : protocolMedicationId()"
@@ -195,7 +187,7 @@
                 <select [ngModel]="protocolLotId()" (ngModelChange)="protocolLotId.set($event)" name="lotId">
                   <option [ngValue]="null">Selecciona un lote</option>
                   @for (lot of availableLots(); track lot.id) {
-                    <option [ngValue]="lot.id">{{ lot.numeroLote }} · Stock {{ stockOfLot(lot.id) }}</option>
+                    <option [ngValue]="lot.id">{{ lot.numeroLote }} · caduca {{ lot.fechaCaducidad | date:'dd/MM/yyyy' }} · stock {{ lot.stockActual }}</option>
                   }
                 </select>
               </label>
@@ -225,16 +217,52 @@
             @for (protocol of protocols(); track protocol.id) {
               <article>
                 <strong>{{ protocol.title }}</strong>
-                <span>{{ protocol.eventType }} · {{ protocol.applicationDate }} · {{ protocol.status || '—' }}</span>
+                <span>{{ protocol.eventType }} · {{ protocol.applicationDate | date:'dd/MM/yyyy' }} · {{ protocolStatusLabel(protocol.status) }}</span>
                 @if (protocol.medication) {
                   <small>Medicamento: {{ protocol.medication }}</small>
                 }
-                <small>{{ protocol.withdrawalDays }} días de retirada · Animal {{ protocol.animalId || 'toda la explotación' }}</small>
+                <small>{{ protocol.withdrawalDays }} días de retirada · {{ protocol.animalEarTag ? 'Animal ' + protocol.animalEarTag : 'Toda la explotación' }}</small>
+                @if (protocol.status === 'PROGRAMADO' || protocol.status === 'VENCIDO') {
+                  <button type="button" class="apply-protocol" (click)="markProtocolApplied(protocol)">Marcar como aplicado</button>
+                }
               </article>
             }
           </div>
         }
       </article>
+    </section>
+  }
+
+  @if (tab() === 'retiradas') {
+    <section class="animals-panel">
+      <header>
+        <div>
+          <span class="eyebrow">LIBRO DE TRATAMIENTOS</span>
+          <h2>Animales en retirada</h2>
+        </div>
+        <button type="button" [disabled]="retiradas().length === 0" (click)="exportRetiradasCsv()">Descargar CSV</button>
+      </header>
+      @if (retiradas().length === 0) {
+        <p class="empty">Ningún animal está en retirada ahora mismo.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr><th>Crotal</th><th>Medicamento</th><th>Ubicación</th><th>Inicio</th><th>Fin de retirada</th><th>Quedan</th></tr>
+          </thead>
+          <tbody>
+            @for (item of retiradas(); track item.animalId) {
+              <tr>
+                <td><strong>{{ item.crotal }}</strong>@if (item.nombre) { <small class="until"> · {{ item.nombre }}</small> }</td>
+                <td>{{ item.medicamento || item.protocolo || 'Sin protocolo (cambio manual)' }}</td>
+                <td>{{ item.ubicacion || 'Sin ubicación' }}</td>
+                <td>{{ item.fechaInicio ? (item.fechaInicio | date:'dd/MM/yyyy') : '—' }}</td>
+                <td>{{ item.fechaFin ? (item.fechaFin | date:'dd/MM/yyyy') : 'Sin fecha de fin' }}</td>
+                <td>{{ item.diasRestantes === undefined || item.diasRestantes === null ? '—' : item.diasRestantes === 0 ? 'Termina hoy' : item.diasRestantes + ' días' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
     </section>
   }
 
@@ -248,7 +276,7 @@
         @for (alert of farmAlerts(); track alert.id) {
           <article class="farm-alert">
             <div>
-              <small>{{ alert.tipoAlerta }} · {{ alert.fechaProgramada | date:'dd/MM/yyyy HH:mm' }}</small>
+              <small>{{ alertTypeLabel(alert.tipoAlerta) }} · para {{ roleLabel(alert.destinatarioRol) }} · {{ alert.fechaProgramada | date:'dd/MM/yyyy' }}</small>
               <h3>{{ alert.titulo }}</h3>
               <p>{{ alert.mensaje }}</p>
               @if (alert.confirmadaPorGranja) { <strong>Confirmada por granja</strong> }
@@ -273,11 +301,11 @@
     <header><h2>{{ animal.name || animal.earTag }}</h2><button type="button" (click)="closeDetail()">Cerrar</button></header>
     <dl>
       <dt>Crotal / lote</dt><dd>{{ animal.earTag }}</dd>
-      <dt>Explotación</dt><dd>{{ farmId() }}</dd>
+      <dt>Explotación</dt><dd>{{ farmName() }}</dd>
       <dt>Especie</dt><dd>{{ animal.species }}</dd>
       <dt>Subtipo</dt><dd>{{ animal.subtipo || 'Sin clasificar' }}</dd>
       <dt>Ubicación</dt><dd>{{ animal.ubicacion || 'Sin ubicación' }}</dd>
-      <dt>Estado</dt><dd>{{ animal.estadoSanitario || 'Sin estado' }}</dd>
+      <dt>Estado</dt><dd>{{ estadoLabel(animal.estadoSanitario) }}</dd>
       @if (animal.fechaFinRetirada) {
         <dt>Fin de retirada</dt><dd>{{ animal.fechaFinRetirada | date:'dd/MM/yyyy' }}</dd>
       }
@@ -285,15 +313,15 @@
     </dl>
     <section class="quick-edit">
       <label>Subtipo
-        <input [ngModel]="editSubtipo()" (ngModelChange)="editSubtipo.set($event)" placeholder="ORDEÑO">
+        <input [ngModel]="editSubtipo()" (ngModelChange)="editSubtipo.set($event)" placeholder="Ordeño">
       </label>
       <label>Ubicación
-        <input [ngModel]="editUbicacion()" (ngModelChange)="editUbicacion.set($event)" placeholder="NAVE_1">
+        <input [ngModel]="editUbicacion()" (ngModelChange)="editUbicacion.set($event)" placeholder="Nave 1">
       </label>
       <button type="button" (click)="clasificarIndividual(animal)">Guardar clasificación</button>
       <label>Estado sanitario
         <select [ngModel]="selectedHealthStatus()" (ngModelChange)="selectedHealthStatus.set($event)">
-          @for (status of healthStatuses; track status) { <option [value]="status">{{ status }}</option> }
+          @for (status of healthStatuses; track status) { <option [value]="status">{{ estadoLabel(status) }}</option> }
         </select>
       </label>
       <label>Notas sanitarias
@@ -320,26 +348,20 @@
       <label>Subtipo productivo
         <select formControlName="subtipo">
           <option value="">Sin clasificar</option>
-          @for (option of opciones().subtiposRecomendados; track option) { <option [value]="option">{{ option }}</option> }
-          @for (option of opciones().subtipos; track option) { @if (option !== 'Sin clasificar') { <option [value]="option">{{ option }}</option> } }
+          @for (option of addSubtypeChoices(); track option) { <option [value]="option">{{ option }}</option> }
         </select>
         <input formControlName="subtipoPersonalizado" placeholder="Escribir otro subtipo...">
       </label>
       <label>Ubicación física
         <select formControlName="ubicacion">
           <option value="">Sin ubicación</option>
-          @for (option of opciones().ubicacionesRecomendadas; track option) { <option [value]="option">{{ option }}</option> }
-          @for (option of opciones().ubicaciones; track option) { @if (option !== 'Sin ubicación') { <option [value]="option">{{ option }}</option> } }
+          @for (option of addLocationChoices(); track option) { <option [value]="option">{{ option }}</option> }
         </select>
         <input formControlName="ubicacionPersonalizada" placeholder="Escribir otra ubicación...">
       </label>
       <label>Estado sanitario
         <select formControlName="estadoSanitario">
-          <option value="SANO">SANO</option>
-          <option value="EN_TRATAMIENTO">EN_TRATAMIENTO</option>
-          <option value="EN_RETIRADA_MEDICAMENTO">EN_RETIRADA_MEDICAMENTO</option>
-          <option value="ENFERMO">ENFERMO</option>
-          <option value="CUARENTENA">CUARENTENA</option>
+          @for (status of healthStatuses; track status) { <option [value]="status">{{ estadoLabel(status) }}</option> }
         </select>
       </label>
       <label>Número de cabezas

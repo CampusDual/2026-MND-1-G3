@@ -5,6 +5,7 @@ export type EstadoAvisoClinico =
   | 'CONTACTADO'
   | 'CITA_AGENDADA'
   | 'POSPUESTA'
+  | 'COMPLETADO'
   | 'DESCARTADA';
 export type MotivoDescarteAviso =
   | 'YA_REALIZADO'
@@ -12,6 +13,33 @@ export type MotivoDescarteAviso =
   | 'PROPIETARIO_RECHAZO'
   | 'FALLECIMIENTO_BAJA'
   | 'OTRO';
+/** Cola de trabajo: se reparte por fecha y estado, no por filtros sueltos. */
+export type VistaAviso = 'VENCIDOS' | 'HOY' | 'SEMANA' | 'DESPUES' | 'CON_CITA' | 'ARCHIVO' | 'ABIERTOS';
+
+export const CATEGORIA_AVISO_LABEL: Record<CategoriaAvisoClinico, string> = {
+  VACUNACION: 'Vacunación',
+  TRATAMIENTO: 'Tratamiento',
+  REVISION: 'Revisión',
+  ESTACIONAL: 'Estacional'
+};
+
+export const ESTADO_AVISO_LABEL: Record<EstadoAvisoClinico, string> = {
+  PENDIENTE: 'Pendiente',
+  INTENTADO: 'Sin respuesta',
+  CONTACTADO: 'Contactado',
+  CITA_AGENDADA: 'Con cita',
+  POSPUESTA: 'Pospuesto',
+  COMPLETADO: 'Hecho',
+  DESCARTADA: 'Descartado'
+};
+
+export const MOTIVO_DESCARTE_LABEL: Record<MotivoDescarteAviso, string> = {
+  YA_REALIZADO: 'Ya realizado',
+  CAMBIO_CRITERIO: 'Cambio de criterio',
+  PROPIETARIO_RECHAZO: 'El tutor lo rechaza',
+  FALLECIMIENTO_BAJA: 'Fallecimiento / baja',
+  OTRO: 'Otro'
+};
 
 export interface AvisoClinico {
   id: number;
@@ -30,13 +58,12 @@ export interface AvisoClinico {
   intentos: number;
   ultimoIntento?: string;
   ultimoUsuario?: string;
-  fechaInicio?: string;
-  fechaFin?: string;
-  progreso?: string;
   motivoDescarte?: MotivoDescarteAviso;
-  activo: boolean;
-  alertStatus: 'ACTIVE' | 'DISCARDED' | 'COMPLETED';
   discardReason?: string;
+  discardedAt?: string;
+  vaccineId?: number;
+  citaId?: number;
+  citaFecha?: string;
 }
 
 export interface AvisoPage {
@@ -45,6 +72,15 @@ export interface AvisoPage {
   size: number;
   totalElements: number;
   totalPages: number;
+}
+
+export interface AvisoResumen {
+  vencidos: number;
+  hoy: number;
+  semana: number;
+  despues: number;
+  conCita: number;
+  archivo: number;
 }
 
 export interface ClinicDailyTaskCount {
@@ -57,9 +93,4 @@ export interface AvisoClinicoRequest {
   titulo: string;
   detalleClinico?: string;
   fechaObjetivo: string;
-  fechaInicio?: string;
-  fechaFin?: string;
-  progreso?: string;
-  alertStatus?: 'ACTIVE' | 'DISCARDED' | 'COMPLETED';
-  discardReason?: string;
 }

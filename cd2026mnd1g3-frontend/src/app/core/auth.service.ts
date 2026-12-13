@@ -6,6 +6,7 @@ import { Observable, catchError, map, of } from 'rxjs';
 export interface SessionUser {
   username: string;
   roles: string[];
+  clinicaId?: number;
 }
 
 /**
@@ -56,7 +57,11 @@ export class AuthService {
     return this.http.get<SessionUser[]>(this.usersPath, { headers }).pipe(
       map((users: SessionUser[]) => {
         const found: SessionUser | undefined = users?.find((user: SessionUser) => user.username === normalizedUsername);
-        const sessionUser: SessionUser = { username: normalizedUsername, roles: found?.roles ?? [] };
+        const sessionUser: SessionUser = {
+          username: normalizedUsername,
+          roles: found?.roles ?? [],
+          clinicaId: found?.clinicaId ?? 1
+        };
         this.userSignal.set(sessionUser);
         sessionStorage.setItem(this.userStorageKey, JSON.stringify(sessionUser));
         this.authHeaderSignal.set(authHeader);
@@ -69,7 +74,7 @@ export class AuthService {
         if (error.status === 401 || error.status === 403) {
           this.errorMessageSignal.set('Credenciales incorrectas.');
         } else if (error.status === 0) {
-          this.errorMessageSignal.set('No se puede conectar con el backend en localhost:8080.');
+          this.errorMessageSignal.set('No se puede conectar con el backend.');
         } else {
           this.errorMessageSignal.set('Error inesperado durante la autenticación.');
         }

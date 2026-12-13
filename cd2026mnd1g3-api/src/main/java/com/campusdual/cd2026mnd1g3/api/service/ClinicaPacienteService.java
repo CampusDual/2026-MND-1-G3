@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface ClinicaPacienteService {
     PageResponseDto<PacienteClinicaDto> findPacientes(
-            Long clinicaId, String propietario, String nombre, String microchip,
+            Long clinicaId, String propietario, String nombre, String search, String microchip,
             Boolean sinMicrochip, EspecieMascota especie, String raza,
             String filter, Pageable pageable);
 
@@ -27,15 +27,19 @@ public interface ClinicaPacienteService {
 
     AltaPacienteResponseDto altaPaciente(Long clinicaId, AltaPacienteRequestDto request);
 
-    PageResponseDto<PropietarioDirectoryDto> findPropietarios(Long clinicaId, Pageable pageable);
+    PageResponseDto<PropietarioDirectoryDto> findPropietarios(Long clinicaId, String search, Pageable pageable);
 
     ClinicPatientCountsDto findPatientCounts(Long clinicaId);
+
+    List<String> findAlertLabels(Long clinicId);
 
     AlertaClinicaDto addAlert(Long clinicId, Long patientId, AlertaClinicaRequestDto request);
 
     void removeAlert(Long clinicId, Long patientId, Long alertId);
 
     PacienteClinicaDto markDeceased(Long clinicId, Long patientId, boolean confirmed);
+
+    PacienteClinicaDto reactivate(Long clinicId, Long patientId);
 
     PacienteClinicaDto updatePatient(Long clinicId, Long patientId, UpdatePatientRequestDto request);
 

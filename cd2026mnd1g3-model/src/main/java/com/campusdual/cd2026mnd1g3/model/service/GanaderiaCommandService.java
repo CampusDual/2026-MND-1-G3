@@ -16,11 +16,11 @@ public class GanaderiaCommandService {
         this.protocoloService = protocoloService;
     }
 
-    public AnimalDto crearAnimal(AnimalDto dto) {
-        return animalService.save(dto);
+    public AnimalDto crearAnimal(Long clinicaId, AnimalDto dto) {
+        return animalService.save(clinicaId, dto);
     }
 
     public void actualizarEstadoSanitario(Long clinicaId, Long animalId, EstadoSanitario estado, String notas) {
-        protocoloService.actualizarEstadoSanitario(animalId, estado, notas);
+        protocoloService.actualizarEstadoSanitario(clinicaId, animalId, estado, notas);
     }
 }

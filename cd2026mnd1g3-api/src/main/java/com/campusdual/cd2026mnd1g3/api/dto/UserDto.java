@@ -9,6 +9,7 @@ public class UserDto {
     private String username;
     private Boolean enabled;
     private Set<String> roles = new HashSet<>();
+    private Long clinicaId;
 
     public UserDto() {
     }
@@ -52,6 +53,14 @@ public class UserDto {
 
     public void setRoles(Set<String> roles) {
         this.roles = roles == null ? new HashSet<>() : new HashSet<>(roles);
+    }
+
+    public Long getClinicaId() {
+        return clinicaId;
+    }
+
+    public void setClinicaId(Long clinicaId) {
+        this.clinicaId = clinicaId;
     }
 }
 

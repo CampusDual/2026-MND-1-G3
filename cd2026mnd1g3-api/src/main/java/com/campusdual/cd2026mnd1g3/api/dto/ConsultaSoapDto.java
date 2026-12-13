@@ -15,5 +15,8 @@ public record ConsultaSoapDto(
         String objective,
         String analysis,
         String plan,
-        boolean annulled
+        boolean annulled,
+        Long citaId,
+        /** Motivo de la cita de la que nace la consulta; vacío si no nació de una. */
+        String motivo
 ) {}

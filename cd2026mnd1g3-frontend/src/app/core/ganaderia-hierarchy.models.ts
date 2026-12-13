@@ -49,7 +49,7 @@ export interface GanaderiaAnimal {
   earTag: string;
   name?: string;
   species: string;
-  birthDate: string;
+  birthDate?: string | null;
   healthStatus: string;
   estadoSanitario?: 'SANO' | 'EN_TRATAMIENTO' | 'EN_RETIRADA_MEDICAMENTO' | 'ENFERMO' | 'CUARENTENA';
   fechaFinRetirada?: string;
@@ -59,6 +59,20 @@ export interface GanaderiaAnimal {
   subtipo?: string;
   ubicacion?: string;
   cantidadCabezas?: number;
+}
+
+export interface GanaderiaRetirada {
+  animalId: number;
+  crotal: string;
+  nombre?: string;
+  subtipo?: string;
+  ubicacion?: string;
+  /** Vacío si el estado se puso a mano y no hay protocolo detrás. */
+  medicamento?: string;
+  protocolo?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
+  diasRestantes?: number;
 }
 
 export interface GanaderiaAnimalPage {
@@ -90,11 +104,14 @@ export interface GanaderiaOperacionCampo {
 export interface GanaderiaOperacionCampoSyncResult {
   operationId: string;
   estado: string;
+  /** En una operación RECHAZADA, el motivo. */
+  detalle?: string;
 }
 
 export interface GanaderiaBulkEstadoRequest {
   animalIds: number[];
   estadoSanitario: GanaderiaEstadoSanitario;
+  fechaFinRetirada?: string;
 }
 
 export interface GanaderiaBulkProtocoloRequest {

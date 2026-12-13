@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, Renderer2, inject, signal
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, inject, signal
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -38,7 +38,6 @@ export class ConfirmDialogComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly document = inject(DOCUMENT);
-  private readonly renderer = inject(Renderer2);
   private readonly toastService = inject(ToastService);
 
   constructor() {
@@ -95,12 +94,12 @@ export class ConfirmDialogComponent {
     const computedStyles = this.document.defaultView?.getComputedStyle(clinicShell ?? this.document.documentElement);
     if (!computedStyles) return;
     const overlayContainer = this.document.querySelector('.cdk-overlay-container');
-    const tokenTargets = overlayContainer
-      ? [this.elementRef.nativeElement, overlayContainer]
+    const tokenTargets: HTMLElement[] = overlayContainer
+      ? [this.elementRef.nativeElement, overlayContainer as HTMLElement]
       : [this.elementRef.nativeElement];
     const tokens = [
       '--bg-surface', '--bg-canvas', '--bg-subtle', '--border-subtle',
-      '--brand-primary', '--danger-bg', '--danger-text-on-fill', '--danger-text', '--danger-soft-bg',
+      '--font-sans', '--brand-primary', '--danger-bg', '--danger-text-on-fill', '--danger-text', '--danger-soft-bg',
       '--text-primary', '--text-secondary', '--text-muted', '--radius-card',
       '--shadow-dialog', '--overlay-backdrop'
     ];
@@ -108,7 +107,8 @@ export class ConfirmDialogComponent {
       const value = computedStyles.getPropertyValue(token).trim();
       if (value) {
         for (const target of tokenTargets) {
-          this.renderer.setStyle(target, token, value);
+          // Renderer2.setStyle ignora las variables CSS (--x) si no lleva el flag DashCase: el diálogo salía sin fondo.
+          target.style.setProperty(token, value);
         }
       }
     }

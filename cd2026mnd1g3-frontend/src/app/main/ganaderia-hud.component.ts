@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink, RouterOutlet } from '@angular/router';
-import { fromEvent } from 'rxjs';
+import { fromEvent, interval } from 'rxjs';
 import { GanaderiaHudStateService } from '../core/ganaderia-hud-state.service';
 import { GanaderiaOfflineService } from '../core/ganaderia-offline.service';
 import { GanaderiaScannerService } from '../core/ganaderia-scanner.service';
@@ -49,6 +50,8 @@ export class GanaderiaHudComponent {
         this.pendingSyncOperationId = null;
       }
     });
+    this.offline.rejectedOperations.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(reason => this.toast.set(`Incidencia rechazada: ${reason}`));
     this.offline.syncErrors.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.pendingSyncOperationId) {
         this.toast.set('No se pudo sincronizar la incidencia; permanece en la cola.');
@@ -56,13 +59,16 @@ export class GanaderiaHudComponent {
     });
     fromEvent(window, 'online').pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.offline.syncPending());
+    // Lo que quedó en la cola de una sesión anterior también se envía al abrir, y se reintenta cada 30 s.
+    this.offline.syncPending();
+    interval(30_000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.offline.syncPending());
   }
 
   scanEnter(): void {
     const crotal = this.scanInput().trim().toUpperCase();
     if (!crotal) return;
     const farmId = this.state.activeFarmId();
-    if (!farmId) {
+    if (farmId === null) {
       this.toast.set('Selecciona una explotación antes de escanear.');
       return;
     }
@@ -77,13 +83,15 @@ export class GanaderiaHudComponent {
         this.quickDetail.set(`Crotal ${crotal} seleccionado`);
         this.scanInput.set('');
       },
-      error: () => this.toast.set('No se pudo consultar el lector RFID.')
+      error: (error: unknown) => this.toast.set(error instanceof HttpErrorResponse && error.status === 404
+        ? `El crotal ${crotal} no está en esta explotación.`
+        : 'No se pudo consultar el crotal.')
     });
   }
 
   addOfflineOperation(): void {
     const farmId = this.state.activeFarmId();
-    if (!farmId) {
+    if (farmId === null) {
       this.toast.set('Selecciona una explotación antes de registrar una incidencia.');
       return;
     }

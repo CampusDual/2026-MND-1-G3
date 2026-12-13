@@ -16,7 +16,7 @@ public record UpdatePatientRequestDto(
         @Size(max = 100) String breed,
         @Size(max = 30) String microchip,
         EstadoEsterilizacion sterilization,
-        @DecimalMin("0.01") @jakarta.validation.constraints.DecimalMax(value = "500", message = "El peso no es posible") Double weight,
+        @DecimalMin("0.01") @jakarta.validation.constraints.DecimalMax(value = "50000", message = "El peso no es posible") Double weight,
         @Size(max = 100) String name,
         SexoMascota sex,
         @PastOrPresent LocalDate birthDate,

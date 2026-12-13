@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, HostListener, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Dialog } from '@angular/cdk/dialog';
@@ -7,15 +7,19 @@ import {
   AbstractControl, FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { EMPTY, Observable, Subject, catchError, expand, forkJoin, of, reduce, switchMap } from 'rxjs';
-import { AvisoClinico, AvisoPage, CategoriaAvisoClinico } from '../core/aviso-clinico.models';
+import { EMPTY, Observable, Subject, catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import {
+  AvisoClinico, CATEGORIA_AVISO_LABEL, CategoriaAvisoClinico, ESTADO_AVISO_LABEL
+} from '../core/aviso-clinico.models';
 import { AvisoClinicoService } from '../core/aviso-clinico.service';
-import { ClinicaVacuna, ClinicaVacunaRequest, ClinicAlertStatus } from '../core/clinica-vacuna.models';
+import { APPOINTMENT_STATUS_LABELS, ClinicaCita, appointmentStatusMessage, isLive } from '../core/clinica-agenda.models';
+import { ClinicaAgendaService } from '../core/clinica-agenda.service';
+import { ClinicaVacuna, ClinicaVacunaRequest } from '../core/clinica-vacuna.models';
 import { ClinicaVacunaService } from '../core/clinica-vacuna.service';
 import { ClinicaPacienteService } from '../core/clinica-paciente.service';
 import { PropietarioClinica } from '../core/clinica-paciente.models';
 import {
-  ConsultaSoap, EstadoEsterilizacion, PacienteClinica, SexoMascota, UpdatePatientRequest, Veterinarian
+  ConsultaSoap, EspecieMascota, EstadoEsterilizacion, PacienteClinica, SexoMascota, UpdatePatientRequest, Veterinarian
 } from '../core/clinica-paciente.models';
 
 /** Banderas clínicas marcadas en el alta que se pueden activar o desactivar desde la ficha. */
@@ -35,7 +39,7 @@ import {
 import {
   LucideAlertTriangle, LucideCake, LucideCat, LucideDog, LucideMicroscope,
   LucidePawPrint, LucidePhone, LucideRabbit, LucideScale, LucideSyringe,
-  LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideBellOff, LucideRotateCcw
+  LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideCalendarDays
 } from '@lucide/angular';
 
 /** Ficha clínica del paciente, historial SOAP y avisos asociados. */
@@ -51,7 +55,7 @@ import {
     MedicationPickerComponent, MedicationLinesComponent,
     LucideAlertTriangle, LucideCake, LucideCat, LucideDog, LucideMicroscope,
     LucidePawPrint, LucidePhone, LucideRabbit, LucideScale, LucideSyringe,
-    LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideBellOff, LucideRotateCcw
+    LucideBird, LucideStethoscope, LucideTrash2, LucidePencil, LucideCalendarDays
   ],
   templateUrl: './clinica-paciente-ficha.component.html',
   styleUrl: './clinica-paciente-ficha.component.scss'
@@ -62,6 +66,7 @@ export class ClinicaPacienteFichaComponent {
   private readonly dialog = inject(Dialog);
   private readonly patientsService = inject(ClinicaPacienteService);
   private readonly noticesService = inject(AvisoClinicoService);
+  private readonly agendaService = inject(ClinicaAgendaService);
   private readonly vaccinesService = inject(ClinicaVacunaService);
   private readonly medicationService = inject(MedicationService);
   private readonly toastService = inject(ToastService);
@@ -71,16 +76,32 @@ export class ClinicaPacienteFichaComponent {
   readonly patientId = signal<number | null>(null);
 
   readonly patient = signal<PacienteClinica | null>(null);
+  /** Razas sugeridas para la especie del paciente; el campo sigue siendo de texto libre. */
+  readonly breedOptions = signal<string[]>([]);
+  private breedOptionsSpecies: EspecieMascota | null = null;
   readonly consultations = signal<ConsultaSoap[]>([]);
   readonly notices = signal<AvisoClinico[]>([]);
   readonly vaccines = signal<ClinicaVacuna[]>([]);
+  /** Los avisos de próxima dosis ya salen en la fila de su vacuna: aquí solo los manuales. */
+  readonly manualNotices = computed(() => this.notices().filter(notice => notice.vaccineId == null));
+  readonly appointments = signal<ClinicaCita[]>([]);
+  /** Cita que se está atendiendo en el formulario de consulta abierto; al guardar queda completada. */
+  readonly attending = signal<ClinicaCita | null>(null);
+  private pendingAttend: number | null = null;
+  /** La cita en consulta, si la hay, o la programada más cercana que no ha terminado. */
+  readonly nextAppointment = computed(() => {
+    const now = Date.now();
+    const rank = (item: ClinicaCita) => item.status === 'IN_PROGRESS' ? 0 : 1;
+    return this.appointments()
+      .filter(item => item.status === 'IN_PROGRESS' || (item.status === 'SCHEDULED' && this.endOf(item) >= now))
+      .sort((a, b) => rank(a) - rank(b) || a.startsAt.localeCompare(b.startsAt))[0] ?? null;
+  });
+  readonly changingAppointment = signal(false);
   readonly vaccineLoading = signal(false);
   readonly vaccineError = signal('');
   readonly vaccineSaving = signal(false);
-  readonly vaccineActionId = signal<number | null>(null);
   readonly vaccineFormOpen = signal(false);
   readonly editingVaccineId = signal<number | null>(null);
-  readonly vaccineFilter = signal<'ALL' | ClinicAlertStatus>('ALL');
   readonly selectedMedication = signal<Medication | null>(null);
   readonly medicationLines = signal<MedicationLine[]>([]);
   readonly soapMedicationLines = signal<MedicationLine[]>([]);
@@ -92,7 +113,7 @@ export class ClinicaPacienteFichaComponent {
   readonly savingNotice = signal(false);
   readonly showConsultationForm = signal(false);
   readonly showNoticeForm = signal(false);
-  readonly activeTab = signal<'soap' | 'vaccines' | 'management' | 'files' | 'prescriptions'>('soap');
+  readonly activeTab = signal<'soap' | 'appointments' | 'vaccines' | 'management' | 'files' | 'prescriptions'>('soap');
   readonly savingPatientData = signal(false);
   readonly savingAlert = signal(false);
   readonly alertOptions = [
@@ -106,7 +127,7 @@ export class ClinicaPacienteFichaComponent {
   readonly success = signal('');
   readonly consultationForm = this.formBuilder.group({
     vetId: this.formBuilder.control<number | null>(null),
-    weightKg: ['', [Validators.pattern(/^(?:\d{1,4}(?:[.,]\d{1,2})?|[.,]\d{1,2})?$/)]],
+    weightKg: ['', [Validators.pattern(/^(?:\d{1,5}(?:[.,]\d{1,3})?|[.,]\d{1,3})?$/)]],
     subjective: ['', Validators.maxLength(2000)],
     objective: ['', Validators.maxLength(2000)],
     analysis: ['', Validators.maxLength(2000)],
@@ -130,7 +151,9 @@ export class ClinicaPacienteFichaComponent {
     sterilization: new FormControl<EstadoEsterilizacion>('DESCONOCIDO', { nonNullable: true }),
     weight: new FormControl<number | null>(null, [Validators.min(0.01)])
   });
-  readonly alertDraft = new FormControl(this.alertOptions[0], { nonNullable: true });
+  readonly alertDraft = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(60)] });
+  /** Sugerencias fijas más las alertas ya usadas en la clínica; el campo sigue siendo de texto libre. */
+  readonly alertSuggestions = signal<string[]>([...this.alertOptions]);
 
   readonly noticeForm = new FormGroup({
     categoria: new FormControl<CategoriaAvisoClinico>('REVISION', { nonNullable: true, validators: [Validators.required] }),
@@ -147,8 +170,6 @@ export class ClinicaPacienteFichaComponent {
     nextDoseDate: new FormControl('', { nonNullable: true }),
     vetId: new FormControl<number | null>(null),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] }),
-    alertStatus: new FormControl<ClinicAlertStatus>('ACTIVE', { nonNullable: true }),
-    discardReason: new FormControl('', { nonNullable: true })
   });
   private readonly patientLoadRequests = new Subject<number | null>();
 
@@ -157,7 +178,8 @@ export class ClinicaPacienteFichaComponent {
       switchMap(patientId => patientId === null ? EMPTY : forkJoin({
           patient: this.patientsService.findPaciente(patientId),
           consultations: this.patientsService.findSoapConsultations(patientId),
-          notices: this.findAllNotices(),
+          notices: this.findPatientNotices(patientId),
+          appointments: this.agendaService.findByPatient(patientId).pipe(catchError(() => of<ClinicaCita[]>([]))),
           vaccines: this.vaccinesService.find(patientId).pipe(catchError(error => {
             this.vaccineError.set(httpErrorMessage(error, 'No se pudieron cargar las vacunas.'));
             return of<ClinicaVacuna[]>([]);
@@ -168,8 +190,9 @@ export class ClinicaPacienteFichaComponent {
       next: data => {
         this.patient.set(data.patient);
         this.consultations.set(data.consultations);
-        this.notices.set(data.notices.filter(item => item.pacienteId === data.patient.id));
+        this.notices.set(data.notices);
         this.vaccines.set(data.vaccines);
+        this.appointments.set(data.appointments);
         this.vaccineLoading.set(false);
         this.managementForm.patchValue({
           name: data.patient.nombre,
@@ -182,6 +205,7 @@ export class ClinicaPacienteFichaComponent {
           weight: data.patient.pesoInicial ?? null
         }, { emitEvent: false });
         this.loading.set(false);
+        this.startPendingAttendance();
       },
       error: error => {
         this.loading.set(false);
@@ -190,7 +214,9 @@ export class ClinicaPacienteFichaComponent {
       }
     });
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      Object.assign(this.returnParams, params.keys.reduce<Record<string, string>>((result, key) => {
+      const attend = params.get('atender');
+      if (attend !== null && /^\d+$/.test(attend)) this.pendingAttend = Number(attend);
+      Object.assign(this.returnParams, params.keys.filter(key => key !== 'atender').reduce<Record<string, string>>((result, key) => {
         const value = params.get(key);
         if (value !== null) result[key] = value;
         return result;
@@ -203,6 +229,7 @@ export class ClinicaPacienteFichaComponent {
       this.consultations.set([]);
       this.notices.set([]);
       this.vaccines.set([]);
+      this.appointments.set([]);
       if (this.patientId() === null) {
         this.loading.set(false);
         this.error.set('El identificador del paciente no es válido.');
@@ -210,16 +237,18 @@ export class ClinicaPacienteFichaComponent {
         return;
       }
       const currentPatientId = this.patientId();
-      if (currentPatientId) this.load(currentPatientId);
+      if (currentPatientId !== null) this.load(currentPatientId);
     });
   }
 
-  openConsultationForm(): void {
+  openConsultationForm(appointment?: ClinicaCita): void {
+    this.attending.set(appointment ?? null);
     this.activeTab.set('soap');
     this.consultationError.set('');
     this.consultationForm.reset({
       vetId: this.veterinarians()[0]?.vetId ?? null,
-      weightKg: this.patientWeightKg() === null ? '' : String(this.patientWeightKg()),
+      weightKg: this.patientWeightKg() === null ? '' : String(this.usesGrams()
+        ? Math.round(this.patientWeightKg()! * 1000) : this.patientWeightKg()),
       subjective: '',
       objective: '',
       analysis: '',
@@ -249,9 +278,7 @@ export class ClinicaPacienteFichaComponent {
       lotExpirationDate: vaccine?.lotExpirationDate ?? '',
       nextDoseDate: vaccine?.nextDoseDate ?? '',
       vetId: vaccine?.vetId ?? null,
-      notes: vaccine?.notes ?? '',
-      alertStatus: vaccine?.alertStatus ?? 'ACTIVE',
-      discardReason: vaccine?.discardReason ?? ''
+      notes: vaccine?.notes ?? ''
     });
     if (vaccine?.medicationId) {
       this.medicationService.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -316,8 +343,6 @@ export class ClinicaPacienteFichaComponent {
       nextDoseDate: value.nextDoseDate || undefined,
       vetId: value.vetId ?? undefined,
       notes: value.notes.trim() || undefined,
-      alertStatus: value.alertStatus,
-      discardReason: value.discardReason.trim() || undefined,
       medicationId: medicationLine?.medicationId,
       medicationQty: medicationLine?.qty
     };
@@ -343,26 +368,6 @@ export class ClinicaPacienteFichaComponent {
     });
   }
 
-  changeVaccineStatus(vaccine: ClinicaVacuna): void {
-    const patientId = this.patientId();
-    if (patientId === null || this.vaccineActionId() !== null) return;
-    const status: ClinicAlertStatus = vaccine.alertStatus === 'DISCARDED' ? 'ACTIVE' : 'DISCARDED';
-    const discardReason = status === 'DISCARDED' ? 'Descartada desde la ficha clínica' : undefined;
-    this.vaccineActionId.set(vaccine.id);
-    this.vaccinesService.changeStatus(patientId, vaccine.id, status, discardReason)
-      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: updated => {
-          this.vaccineActionId.set(null);
-          this.upsertVaccine(updated);
-          this.toastService.success(status === 'DISCARDED' ? 'Aviso de próxima dosis descartado.' : 'Aviso reactivado.');
-        },
-        error: error => {
-          this.vaccineActionId.set(null);
-          this.toastService.error(httpErrorMessage(error, 'No se pudo cambiar el estado del aviso.'));
-        }
-      });
-  }
-
   deleteVaccine(vaccine: ClinicaVacuna): void {
     const patientId = this.patientId();
     if (patientId === null) return;
@@ -377,13 +382,78 @@ export class ClinicaPacienteFichaComponent {
     });
   }
 
-  filteredVaccines(): ClinicaVacuna[] {
-    const filter = this.vaccineFilter();
-    return this.vaccines().filter(vaccine => filter === 'ALL' || vaccine.alertStatus === filter);
+  appointmentStatusLabel(item: ClinicaCita): string {
+    return APPOINTMENT_STATUS_LABELS[item.status];
   }
 
-  vaccineCountByStatus(status: ClinicAlertStatus): number {
-    return this.vaccines().filter(vaccine => vaccine.alertStatus === status).length;
+  /** Programada cuya hora de fin ya pasó, o en consulta desde un día anterior: nadie la cerró. */
+  isUnclosed(item: ClinicaCita): boolean {
+    if (item.status === 'IN_PROGRESS') return item.startsAt.slice(0, 10) < this.today;
+    return item.status === 'SCHEDULED' && this.endOf(item) < Date.now();
+  }
+
+  /** Cita viva (programada o en consulta): la única que se puede editar, cerrar o cancelar. */
+  isOpen(item: ClinicaCita): boolean {
+    return isLive(item.status);
+  }
+
+  /** «Completar» o «No vino» una cita que ya pasó y nadie cerró, sin salir de la ficha. */
+  closeAppointment(item: ClinicaCita, status: 'COMPLETED' | 'NO_SHOW'): void {
+    this.changeAppointment(item, status);
+  }
+
+  /** Cancelar pide confirmación: desde la ficha no hay «Reactivar» (se hace en la Agenda). */
+  cancelAppointment(item: ClinicaCita): void {
+    this.confirmDestructiveAction({
+      title: 'Cancelar cita',
+      description: `La cita «${item.title}» de ${item.patientName} se cancelará. Podrás reactivarla desde la Agenda.`,
+      confirmLabel: 'Sí, cancelar cita'
+    }, () => this.agendaService.changeStatus(item.id, 'CANCELLED').pipe(map(() => undefined)), () => {
+      this.toastService.success(appointmentStatusMessage(item, 'CANCELLED'));
+      this.refreshAfterAttendance(item.patientId);
+    });
+  }
+
+  /** Cita programada de hoy: se puede atender desde la ficha (pasa a «En consulta»). */
+  canAttend(item: ClinicaCita): boolean {
+    return item.status === 'SCHEDULED' && item.startsAt.startsWith(this.today);
+  }
+
+  /** «Atender»: la cita pasa a «En consulta» sin salir de la ficha. La consulta se escribe al completarla. */
+  startAttending(item: ClinicaCita): void {
+    this.changeAppointment(item, 'IN_PROGRESS');
+  }
+
+  /** Una visita sin informe (solo vacuna, corte de uñas...) se cierra sin abrir la consulta. */
+  closeWithoutConsultation(item: ClinicaCita): void {
+    this.changeAppointment(item, 'COMPLETED', 'Cita completada sin consulta.');
+  }
+
+  private changeAppointment(
+    item: ClinicaCita, status: ClinicaCita['status'], message = appointmentStatusMessage(item, status)
+  ): void {
+    if (this.changingAppointment()) return;
+    this.changingAppointment.set(true);
+    this.agendaService.changeStatus(item.id, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.changingAppointment.set(false);
+        this.toastService.success(message);
+        this.refreshAfterAttendance(item.patientId);
+      },
+      error: error => {
+        this.changingAppointment.set(false);
+        this.toastService.error(httpErrorMessage(error, 'No se pudo actualizar la cita.'));
+      }
+    });
+  }
+
+  noticeStateLabel(notice: Pick<AvisoClinico, 'estado'> | { avisoEstado?: AvisoClinico['estado'] }): string {
+    const state = 'estado' in notice ? notice.estado : notice.avisoEstado;
+    return state ? ESTADO_AVISO_LABEL[state] : '';
+  }
+
+  categoryLabel(category: CategoriaAvisoClinico): string {
+    return CATEGORIA_AVISO_LABEL[category];
   }
 
   closeNoticeForm(): void {
@@ -392,6 +462,7 @@ export class ClinicaPacienteFichaComponent {
 
   closeConsultationForm(): void {
     this.showConsultationForm.set(false);
+    this.attending.set(null);
     this.consultationError.set('');
     this.consultationForm.reset({
       vetId: this.veterinarians()[0]?.vetId ?? null,
@@ -469,17 +540,25 @@ export class ClinicaPacienteFichaComponent {
     const latestSoapWeight = this.consultations().find(consultation =>
       !consultation.annulled && consultation.weightKg !== null && consultation.weightKg !== undefined && consultation.weightKg > 0
     )?.weightKg;
-    if (latestSoapWeight !== undefined) return Math.round((latestSoapWeight + Number.EPSILON) * 100) / 100;
+    if (latestSoapWeight !== undefined) return Math.round((latestSoapWeight + Number.EPSILON) * 1000) / 1000;
     const patient = this.patient();
     if (!patient?.pesoInicial || patient.pesoInicial <= 0) return null;
     const weightKg = patient.unidadPeso === 'g'
       ? patient.pesoInicial / 1000
       : patient.pesoInicial;
-    return Math.round((weightKg + Number.EPSILON) * 100) / 100;
+    return Math.round((weightKg + Number.EPSILON) * 1000) / 1000;
   }
 
+  /** Aves y exóticos se pesan en gramos; perros y gatos en kg. */
+  usesGrams(): boolean {
+    const species = this.patient()?.especie;
+    return species === 'PAJARO' || species === 'OTRO';
+  }
+
+  /** Recibe el peso en kg y lo muestra en la unidad de la especie. */
   weightLabel(weight: number | null | undefined): string {
     if (weight === null || weight === undefined || weight <= 0) return 'Sin peso';
+    if (this.usesGrams()) return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 }).format(weight * 1000)} g`;
     return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(weight)} kg`;
   }
 
@@ -497,15 +576,21 @@ export class ClinicaPacienteFichaComponent {
       return;
     }
     if (!this.hasSoapText()) {
-      this.consultationError.set('Escribe contenido en al menos un campo SOAP.');
+      this.consultationError.set('Escribe contenido en al menos un campo de la consulta.');
       return;
     }
-    const normalizedWeight = form.weightKg.trim()
+    const grams = this.usesGrams();
+    const typedWeight = form.weightKg.trim()
       ? Number(form.weightKg.trim().replace(',', '.'))
       : undefined;
+    // La consulta siempre se guarda en kg; en aves y exóticos se escribe en gramos.
+    const normalizedWeight = typedWeight === undefined ? undefined
+      : grams ? Math.round(typedWeight) / 1000 : typedWeight;
     if (normalizedWeight !== undefined && (!Number.isFinite(normalizedWeight)
-      || normalizedWeight <= 0 || normalizedWeight > 9999.99)) {
-      this.consultationError.set('El peso debe ser mayor que cero y no superar 9999,99 kg.');
+      || normalizedWeight <= 0 || normalizedWeight > (grams ? 50 : 500))) {
+      this.consultationError.set(grams
+        ? 'El peso debe ser mayor que cero y no superar 50 000 g.'
+        : 'El peso debe ser mayor que cero y no superar 500 kg.');
       return;
     }
 
@@ -519,21 +604,25 @@ export class ClinicaPacienteFichaComponent {
       subjective: form.subjective.trim() || undefined,
       objective: form.objective.trim() || undefined,
       analysis: form.analysis.trim() || undefined,
-      plan: form.plan.trim() || undefined
+      plan: form.plan.trim() || undefined,
+      citaId: this.attending()?.id
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: consultation => {
         this.consultations.update(current => [consultation, ...current]);
         if (normalizedWeight !== undefined) {
           this.patient.update(current => current ? {
             ...current,
-            pesoInicial: normalizedWeight,
-            unidadPeso: 'kg'
+            pesoInicial: grams ? Math.round(normalizedWeight * 1000) : normalizedWeight,
+            unidadPeso: grams ? 'g' : 'kg'
           } : current);
-          this.managementForm.controls.weight.setValue(normalizedWeight);
+          this.managementForm.controls.weight.setValue(grams ? Math.round(normalizedWeight * 1000) : normalizedWeight);
         }
+        const attended = this.attending() !== null;
         this.savingConsultation.set(false);
         this.closeConsultationForm();
-        this.success.set('Consulta SOAP registrada correctamente.');
+        this.success.set(attended
+          ? 'Consulta registrada. La cita queda completada.' : 'Consulta registrada correctamente.');
+        if (attended) this.refreshAfterAttendance(patient.id);
         if (medicationsToUse.length > 0) {
           this.medicationService.use(patient.id, medicationsToUse.map(line => ({
             medicationId: line.medicationId, qty: line.qty
@@ -549,7 +638,7 @@ export class ClinicaPacienteFichaComponent {
       },
       error: error => {
         this.savingConsultation.set(false);
-        this.consultationError.set(httpErrorMessage(error, 'No se pudo guardar la consulta SOAP.'));
+        this.consultationError.set(httpErrorMessage(error, 'No se pudo guardar la consulta.'));
       }
     });
   }
@@ -597,8 +686,15 @@ export class ClinicaPacienteFichaComponent {
     });
   }
 
-  selectTab(tab: 'soap' | 'vaccines' | 'management' | 'files' | 'prescriptions'): void {
+  selectTab(tab: 'soap' | 'appointments' | 'vaccines' | 'management' | 'files' | 'prescriptions'): void {
     this.activeTab.set(tab);
+    if (tab === 'management') this.loadAlertSuggestions();
+    const species = this.patient()?.especie;
+    if (tab === 'management' && species && species !== this.breedOptionsSpecies) {
+      this.breedOptionsSpecies = species;
+      this.patientsService.razas(species).pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ next: breeds => this.breedOptions.set(breeds), error: () => this.breedOptionsSpecies = null });
+    }
     this.error.set('');
   }
 
@@ -632,8 +728,9 @@ export class ClinicaPacienteFichaComponent {
     }
     this.savingPatientData.set(true);
     this.patientsService.updatePatient(patient.id, {
-      breed: form.breed.trim() || undefined,
-      microchip: form.microchip.trim() || undefined,
+      // Cadena vacía = quitar el dato; omitirlo lo deja como está.
+      breed: form.breed.trim(),
+      microchip: form.microchip.trim(),
       sterilization: form.sterilization,
       weight: form.weight ?? undefined,
       name: form.name.trim(),
@@ -694,14 +791,16 @@ export class ClinicaPacienteFichaComponent {
 
   addClinicalAlert(): void {
     const patient = this.patient();
-    const label = this.alertDraft.value.trim();
-    if (!patient || !label || this.savingAlert()) return;
-    const alertKey = label.normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toUpperCase()
-      .replace(/[^A-Z0-9]+/g, '_')
-      .replace(/^_|_$/g, '')
-      .slice(0, 60);
+    const typed = this.alertDraft.value.trim();
+    if (!patient || !typed || this.savingAlert()) return;
+    const alertKey = this.alertKey(typed);
+    if (alertKey.length < 2) {
+      this.error.set('La alerta debe tener al menos dos letras o números.');
+      return;
+    }
+    // Si coincide con una sugerencia (sin tildes ni mayúsculas) se usa la sugerencia, para no duplicar variantes.
+    const label = this.alertSuggestions().find(option => this.alertKey(option) === alertKey) ?? typed;
+    this.error.set('');
     this.savingAlert.set(true);
     this.patientsService.addAlert(patient.id, alertKey, label).pipe(
       takeUntilDestroyed(this.destroyRef)
@@ -709,12 +808,36 @@ export class ClinicaPacienteFichaComponent {
       next: () => {
         this.savingAlert.set(false);
         this.success.set('Alerta clínica añadida.');
+        this.alertDraft.setValue('');
+        this.loadAlertSuggestions();
         this.load(patient.id);
       },
       error: error => {
         this.savingAlert.set(false);
         this.error.set(httpErrorMessage(error, 'No se pudo añadir la alerta.'));
       }
+    });
+  }
+
+  private alertKey(text: string): string {
+    return text.normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 60);
+  }
+
+  private loadAlertSuggestions(): void {
+    this.patientsService.alertLabels().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: labels => {
+        const seen = new Set<string>();
+        this.alertSuggestions.set([...this.alertOptions, ...labels].filter(label => {
+          const key = this.alertKey(label);
+          return !seen.has(key) && !!seen.add(key);
+        }));
+      },
+      error: () => undefined // sin la lista se siguen ofreciendo las sugerencias fijas
     });
   }
 
@@ -742,10 +865,24 @@ export class ClinicaPacienteFichaComponent {
     ).subscribe({
       next: updated => {
         this.patient.set(updated);
-        this.success.set('Paciente marcado como fallecido. Se cancelaron sus avisos pendientes.');
+        this.success.set('Paciente marcado como fallecido. Sus avisos pendientes pasaron al archivo.');
         this.load(patient.id);
       },
       error: error => this.error.set(httpErrorMessage(error, 'No se pudo completar la baja.'))
+    });
+  }
+
+  reactivatePatient(): void {
+    const patient = this.patient();
+    if (!patient || !patient.fallecido) return;
+    if (!window.confirm(`¿Reactivar a ${patient.nombre}? Volverá a estar activo; los avisos descartados no se restauran.`)) return;
+    this.patientsService.reactivate(patient.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: updated => {
+        this.patient.set(updated);
+        this.success.set('Paciente reactivado.');
+        this.load(patient.id);
+      },
+      error: error => this.error.set(httpErrorMessage(error, 'No se pudo reactivar al paciente.'))
     });
   }
 
@@ -776,7 +913,7 @@ export class ClinicaPacienteFichaComponent {
     if (!patient) return;
     this.confirmDestructiveAction({
       title: 'Eliminar mascota',
-      description: 'Sus consultas SOAP y avisos pendientes futuros se retirarán del portal. El tutor y sus datos se conservarán.',
+      description: 'Sus consultas y avisos pendientes futuros se retirarán del portal. El tutor y sus datos se conservarán.',
       confirmLabel: 'Eliminar mascota',
       requireConfirmationText: patient.nombre
     }, () => this.patientsService.deletePatient(patient.id), () => {
@@ -791,6 +928,30 @@ export class ClinicaPacienteFichaComponent {
     this.vaccineLoading.set(true);
     this.vaccineError.set('');
     this.patientLoadRequests.next(patientId);
+  }
+
+  /** Atender una cita la completa y puede cerrar su aviso: se recargan ambos y los contadores del menú. */
+  private refreshAfterAttendance(patientId: number): void {
+    this.agendaService.findByPatient(patientId).pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(appointments => this.appointments.set(appointments));
+    this.findPatientNotices(patientId).pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(notices => this.notices.set(notices));
+    this.noticesService.changes.next();
+  }
+
+  /** Llegada desde «Atender» (?atender=id): abre la consulta ligada a esa cita si sigue programada. */
+  private startPendingAttendance(): void {
+    const id = this.pendingAttend;
+    if (id === null) return;
+    this.pendingAttend = null;
+    void this.router.navigate([], { queryParams: {}, replaceUrl: true });
+    const appointment = this.appointments().find(item => item.id === id && isLive(item.status));
+    if (appointment && !this.patient()?.fallecido) this.openConsultationForm(appointment);
+    else this.toastService.error('Esa cita ya no está pendiente.');
+  }
+
+  private endOf(item: ClinicaCita): number {
+    return item.endsAt ? Date.parse(item.endsAt) : Date.parse(item.startsAt) + 30 * 60_000;
   }
 
   private upsertVaccine(vaccine: ClinicaVacuna): void {
@@ -841,15 +1002,8 @@ export class ClinicaPacienteFichaComponent {
     });
   }
 
-  private findAllNotices(): Observable<AvisoClinico[]> {
-    return this.noticesService.find(0, 100).pipe(
-      expand((page: AvisoPage) =>
-        page.page + 1 < page.totalPages
-          ? this.noticesService.find(page.page + 1, 100)
-          : EMPTY
-      ),
-      reduce((all: AvisoClinico[], page: AvisoPage) => [...all, ...page.content], [])
-    );
+  private findPatientNotices(patientId: number): Observable<AvisoClinico[]> {
+    return this.noticesService.find('ABIERTOS', 0, 50, { pacienteId: patientId }).pipe(map(page => page.content));
   }
 
   private confirmDestructiveAction(

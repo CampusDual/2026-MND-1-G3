@@ -12,4 +12,6 @@ public record CitaClinicaRequestDto(
         LocalDateTime endsAt,
         @Size(max = 2000) String notes,
         @NotBlank String status,
-        Long vetId) {}
+        Long vetId,
+        /** Aviso del que nace la cita (solo al crearla). */
+        Long avisoId) {}

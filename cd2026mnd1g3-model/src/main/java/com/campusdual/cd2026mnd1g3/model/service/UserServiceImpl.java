@@ -101,7 +101,9 @@ public class UserServiceImpl implements UserService {
 
     private UserDto mapToDto(UserEntity userEntity) {
         Set<String> roles = userEntity.getRoles().stream().map(RoleEntity::getName).collect(LinkedHashSet::new, Set::add, Set::addAll);
-        return new UserDto(userEntity.getId(), userEntity.getUsername(), userEntity.getEnabled(), roles);
+        UserDto dto = new UserDto(userEntity.getId(), userEntity.getUsername(), userEntity.getEnabled(), roles);
+        dto.setClinicaId(userEntity.getClinicaId());
+        return dto;
     }
 
     private Set<RoleEntity> resolveRoles(Set<String> roleNames) {

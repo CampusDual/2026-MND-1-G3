@@ -15,7 +15,8 @@ import {
   GanaderiaGroup,
   GanaderiaGroupType,
   AltaExplotacionRequest,
-  GanaderiaFarmSummary
+  GanaderiaFarmSummary,
+  GanaderiaRetirada
 } from './ganaderia-hierarchy.models';
 
 @Injectable({ providedIn: 'root' })
@@ -53,15 +54,21 @@ export class GanaderiaHierarchyService {
     size: number,
     sort: string
   ): Observable<GanaderiaAnimalPage> {
+    // El grupo va como parámetro y no en la ruta: nombres como «Sector A/B» no caben en una ruta.
     let params = new HttpParams()
       .set('type', type)
+      .set('group', groupId)
       .set('page', page)
       .set('size', size)
       .set('sort', sort);
     if (search) params = params.set('search', search);
     return this.http.get<GanaderiaAnimalPage>(
-      `/api/ganaderia/explotaciones/${farmId}/grupos/${encodeURIComponent(groupId)}/animales`,
+      `/api/ganaderia/explotaciones/${farmId}/animales`,
       { params });
+  }
+
+  retiradas(farmId: number): Observable<GanaderiaRetirada[]> {
+    return this.http.get<GanaderiaRetirada[]>(`/api/ganaderia/explotaciones/${farmId}/retiradas`);
   }
 
   altaAnimal(

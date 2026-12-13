@@ -1,18 +1,18 @@
-:host { display: block; color: var(--text-primary); }
+:host { display: block; color: var(--text-primary); font-family: var(--font-sans, 'Segoe UI', Arial, sans-serif); }
 .confirm-card { display: grid; gap: 21px; width: min(480px, calc(100vw - 32px)); padding: 24px; border-radius: var(--radius-card); background: var(--bg-surface); box-shadow: var(--shadow-dialog); }
 .confirm-heading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px; }
 .warning-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--danger-soft-bg); color: var(--danger-text); }
 .warning-icon svg { width: 21px; height: 21px; }
 h2 { margin: 0; font-size: 18px; line-height: 1.4; }
-.confirm-heading p { margin: 7px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; white-space: pre-line; }
-.confirmation-field { display: grid; gap: 7px; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.confirm-heading p { margin: 7px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; white-space: pre-line; }
+.confirmation-field { display: grid; gap: 7px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
 .confirmation-field strong { color: var(--text-primary); }
 .confirmation-field input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; }
 footer { display: flex; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
-footer button { min-height: 40px; padding: 9px 14px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+footer button { min-height: 40px; padding: 9px 14px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .cancel-button { border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
 .delete-button { border: 0; background: var(--danger-bg); color: var(--danger-text-on-fill); }
 footer button:disabled { opacity: .55; cursor: wait; }
 footer button:focus-visible, input:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
-.dialog-error { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--danger-soft-bg); color: var(--danger-text); font-size: 12px; line-height: 1.45; }
+.dialog-error { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--danger-soft-bg); color: var(--danger-text); font-size: 13px; line-height: 1.45; }
 @media (max-width: 480px) { .confirm-card { padding: 19px; } footer button { flex: 1 1 120px; } }

@@ -7,5 +7,7 @@ public record LoteStockDto(
         Long medicamentoId,
         String numeroLote,
         LocalDate fechaCaducidad,
-        String proveedor
+        String proveedor,
+        /** Unidades que quedan en el lote (entradas menos salidas). */
+        double stockActual
 ) {}

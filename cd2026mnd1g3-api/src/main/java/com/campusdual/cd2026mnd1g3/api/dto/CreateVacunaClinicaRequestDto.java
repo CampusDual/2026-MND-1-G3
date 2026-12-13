@@ -15,7 +15,5 @@ public record CreateVacunaClinicaRequestDto(
         LocalDate nextDoseDate,
         Long vetId,
         @Size(max = 2000) String notes,
-        String alertStatus,
-        String discardReason,
         Long medicationId,
         @DecimalMin("0.01") BigDecimal medicationQty) {}

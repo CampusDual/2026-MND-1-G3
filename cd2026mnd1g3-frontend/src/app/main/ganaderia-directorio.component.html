@@ -80,7 +80,7 @@
             autocomplete="off" (input)="formatRega($event)">
         </label>
         @if (createForm.controls.regaCode.touched && createForm.controls.regaCode.invalid) {
-          <small class="field-error">El código REGA es obligatorio (máximo 30 caracteres).</small>
+          <small class="field-error">El código REGA es obligatorio: ES seguido de 10 a 12 dígitos (ej. ES2700100045).</small>
         }
         <label>Orientación productiva
           <select formControlName="mainSpecies">

@@ -58,9 +58,28 @@ public interface PacienteClinicaRepository extends JpaRepository<PacienteClinica
               AND (patient.activo = true OR patient.fallecido = true)
               AND (patient.alergias = true OR patient.manejoNervioso = true
                    OR patient.patologiaCronica = true
-                   OR patient.notaBanderas IS NOT NULL OR alert.id IS NOT NULL)
+                   OR (patient.notaBanderas IS NOT NULL AND TRIM(patient.notaBanderas) <> '')
+                   OR alert.id IS NOT NULL)
             """)
     long countPatientsWithAlerts(@Param("clinicId") Long clinicId);
+    @Query("""
+            SELECT patient.propietario.id, COUNT(patient) FROM PacienteClinicaEntity patient
+            WHERE patient.clinicaId = :clinicId AND patient.propietario.id IN :ownerIds
+              AND patient.activo = true AND patient.deleted = false
+            GROUP BY patient.propietario.id
+            """)
+    List<Object[]> countActivePetsByOwner(
+            @Param("clinicId") Long clinicId, @Param("ownerIds") java.util.Collection<Long> ownerIds);
+
+    @Query("""
+            SELECT patient FROM PacienteClinicaEntity patient
+            WHERE patient.clinicaId = :clinicId AND patient.propietario.id IN :ownerIds
+              AND patient.deleted = false
+              AND (patient.activo = true OR patient.fallecido = true)
+            """)
+    List<PacienteClinicaEntity> findPetsForOwnersDirectory(
+            @Param("clinicId") Long clinicId, @Param("ownerIds") java.util.Collection<Long> ownerIds);
+
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "propietario")
     List<PacienteClinicaEntity> findByClinicaIdAndActivoTrueAndDeletedFalseOrderByNombreAsc(Long clinicaId);
 

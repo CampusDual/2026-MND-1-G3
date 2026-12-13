@@ -1,0 +1,28 @@
+:host { display: block; min-width: 0; }
+.fila { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 0; }
+.pills { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 96px; }
+.texto { flex: 1; min-width: 190px; font-size: 14px; color: var(--text-primary); }
+.texto strong { font-weight: 600; }
+.texto small { display: block; color: var(--text-muted); font-size: 13px; }
+.texto .mismo { color: var(--brand-soft-text); }
+.pill { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.pill.danger { background: var(--danger-soft-bg); color: var(--danger-text); }
+.pill.warn { background: var(--warning-soft-bg); color: var(--warning-soft-text); }
+.pill.ok { background: var(--brand-soft-bg); color: var(--brand-soft-text); }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pregunta { color: var(--text-muted); font-size: 13px; }
+button, input, select { font: inherit; font-size: 13px; }
+button { min-height: 30px; padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+button.primary { border-color: var(--brand-primary); background: var(--brand-primary); color: var(--text-on-brand); }
+button.primary:hover:not(:disabled) { background: var(--brand-primary-hover); }
+button.primary.outline { background: var(--bg-surface); color: var(--brand-primary); }
+button.primary.outline:hover:not(:disabled) { background: var(--brand-soft-bg); }
+button.quiet { border-color: transparent; background: transparent; }
+button.quiet:hover { color: var(--text-primary); }
+input, select { box-sizing: border-box; min-height: 30px; padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); }
+.bloque { flex-basis: 100%; display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--bg-subtle); }
+.etiqueta { color: var(--text-muted); font-size: 13px; }
+.baja { display: flex; align-items: flex-start; gap: 8px; color: var(--text-primary); font-size: 14px; }
+.baja input { min-height: auto; margin-top: 3px; }
+.error { flex-basis: 100%; margin: 0; color: var(--danger-text); font-size: 13px; }

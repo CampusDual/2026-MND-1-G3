@@ -5,9 +5,12 @@ import {
   AvisoClinico,
   AvisoClinicoRequest,
   AvisoPage,
+  AvisoResumen,
+  CategoriaAvisoClinico,
   ClinicDailyTaskCount,
   EstadoAvisoClinico,
-  MotivoDescarteAviso
+  MotivoDescarteAviso,
+  VistaAviso
 } from './aviso-clinico.models';
 
 @Injectable({ providedIn: 'root' })
@@ -20,13 +23,18 @@ export class AvisoClinicoService {
       .pipe(tap(() => this.changes.next()));
   }
 
-  find(page: number, size: number, status?: 'ACTIVE' | 'DISCARDED' | 'COMPLETED'): Observable<AvisoPage> {
-    let params = new HttpParams()
-      .set('page', page)
-      .set('size', size)
-      .set('sort', 'fechaObjetivo,asc');
-    if (status) params = params.set('status', status);
+  find(vista: VistaAviso, page = 0, size = 20, filters: {
+    search?: string; categoria?: CategoriaAvisoClinico | ''; pacienteId?: number;
+  } = {}): Observable<AvisoPage> {
+    let params = new HttpParams().set('vista', vista).set('page', page).set('size', size);
+    if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.categoria) params = params.set('categoria', filters.categoria);
+    if (filters.pacienteId !== undefined) params = params.set('pacienteId', filters.pacienteId);
     return this.http.get<AvisoPage>('/api/clinica/avisos', { params });
+  }
+
+  resumen(): Observable<AvisoResumen> {
+    return this.http.get<AvisoResumen>('/api/clinica/avisos/resumen');
   }
 
   actualizar(id: number, request: AvisoClinicoRequest): Observable<AvisoClinico> {

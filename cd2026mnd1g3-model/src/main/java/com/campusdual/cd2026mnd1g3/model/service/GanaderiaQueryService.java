@@ -18,9 +18,7 @@ public class GanaderiaQueryService {
     }
 
     public List<AnimalDto> findAnimalesByClinica(Long clinicaId) {
-        return animalRepository.findAll().stream()
-                .filter(animal -> animal.getFarm().getClinicaId().equals(clinicaId))
-                .map(this::toDto).toList();
+        return animalRepository.findByClinicaId(clinicaId).stream().map(this::toDto).toList();
     }
 
     private AnimalDto toDto(AnimalEntity e) {
@@ -29,6 +27,9 @@ public class GanaderiaQueryService {
         dto.setEstadoSanitario(e.getEstadoSanitario());
         dto.setFechaFinRetirada(e.getFechaFinRetirada());
         dto.setNotas(e.getNotas());
+        dto.setSubtipo(e.getSubtipo());
+        dto.setUbicacion(e.getUbicacion());
+        dto.setCantidadCabezas(e.getCantidadCabezas());
         return dto;
     }
 }

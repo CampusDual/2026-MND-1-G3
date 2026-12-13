@@ -1,4 +1,4 @@
-export type ClinicAlertStatus = 'ACTIVE' | 'DISCARDED' | 'COMPLETED';
+import { EstadoAvisoClinico } from './aviso-clinico.models';
 
 export interface ClinicaVacuna {
   id: number;
@@ -11,11 +11,12 @@ export interface ClinicaVacuna {
   vetId?: number;
   vetName?: string;
   notes?: string;
-  alertStatus: ClinicAlertStatus;
-  discardReason?: string;
-  discardedAt?: string;
   medicationId?: number;
   medicationQty?: number;
+  /** Seguimiento de la próxima dosis: vive en Avisos, aquí solo se lee. */
+  avisoId?: number;
+  avisoEstado?: EstadoAvisoClinico;
+  avisoFecha?: string;
 }
 
 export interface ClinicaVacunaRequest {
@@ -26,8 +27,6 @@ export interface ClinicaVacunaRequest {
   nextDoseDate?: string;
   vetId?: number;
   notes?: string;
-  alertStatus: ClinicAlertStatus;
-  discardReason?: string;
   medicationId?: number;
   medicationQty?: number;
 }

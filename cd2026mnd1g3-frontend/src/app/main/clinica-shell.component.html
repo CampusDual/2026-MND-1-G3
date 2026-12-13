@@ -3,9 +3,9 @@
     <button class="drawer-backdrop" type="button" aria-label="Cerrar navegación" (click)="closeDrawer()"></button>
   }
   <aside class="sidebar" aria-label="Navegación principal de clínica">
-    <a class="brand" routerLink="/clinica" (click)="closeDrawer()">
-      <span class="brand-mark"><svg lucidePawPrint aria-hidden="true" [strokeWidth]="1.75"></svg></span>
-      <span class="brand-copy"><strong>VetControl</strong><small>Clínica veterinaria</small></span>
+    <a class="brand" routerLink="/clinica" aria-label="Vetora, ir a Mi día" (click)="closeDrawer()">
+      <img class="brand-mark" src="brand/vetora-mark.png" width="327" height="249" alt="" decoding="async">
+      <span class="brand-copy"><strong>Vetora</strong><small>Clínica veterinaria</small></span>
     </a>
 
     <nav>
@@ -15,7 +15,7 @@
         <svg lucideStethoscope aria-hidden="true" [strokeWidth]="1.75"></svg><span>Mi día</span>
         @if (pendingToday(); as pendingCount) {
           @if (pendingCount > 0) {
-            <span class="pending-count" [attr.aria-label]="pendingCount + ' avisos pendientes hoy'">{{ pendingCount }}</span>
+            <span class="pending-count" [attr.aria-label]="pendingCount + ' avisos por atender (vencidos y de hoy)'">{{ pendingCount }}</span>
           }
         }
       </a>
@@ -24,6 +24,9 @@
       </a>
       <a routerLink="/clinica/avisos" routerLinkActive="active" (click)="closeDrawer()">
         <svg lucideBell aria-hidden="true" [strokeWidth]="1.75"></svg><span>Avisos</span>
+      </a>
+      <a routerLink="/clinica/inventario" routerLinkActive="active" (click)="closeDrawer()">
+        <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg><span>Inventario</span>
       </a>
       <p class="nav-group">PACIENTES</p>
       <a routerLink="/clinica/pacientes" routerLinkActive="active" (click)="closeDrawer()">
@@ -40,9 +43,6 @@
     }
 
     <div class="sidebar-bottom">
-      <a class="inventory-link" routerLink="/clinica/inventario" routerLinkActive="active" (click)="closeDrawer()">
-        <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg><span>Inventario</span>
-      </a>
       <div class="user-menu">
         @if (userMenuOpen()) {
           <div class="user-popover">

@@ -19,7 +19,7 @@ public class AnimalEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private Species species;
-    @Column(name = "birth_date", nullable = false)
+    @Column(name = "birth_date")
     private LocalDate birthDate;
     @Enumerated(EnumType.STRING)
     @Column(name = "health_status", nullable = false, length = 30)
@@ -58,7 +58,17 @@ public class AnimalEntity {
     public FarmEntity getFarm() { return farm; }
     public void setFarm(FarmEntity farm) { this.farm = farm; }
     public EstadoSanitario getEstadoSanitario() { return estadoSanitario; }
-    public void setEstadoSanitario(EstadoSanitario estadoSanitario) { this.estadoSanitario = estadoSanitario; }
+    /** Cambia el estado y mantiene el campo heredado health_status coherente con él. */
+    public void setEstadoSanitario(EstadoSanitario estadoSanitario) {
+        this.estadoSanitario = estadoSanitario;
+        if (healthStatus != HealthStatus.DECEASED) {
+            healthStatus = switch (estadoSanitario) {
+                case SANO -> HealthStatus.HEALTHY;
+                case CUARENTENA -> HealthStatus.QUARANTINE;
+                case ENFERMO, EN_TRATAMIENTO, EN_RETIRADA_MEDICAMENTO -> HealthStatus.SICK;
+            };
+        }
+    }
     public LocalDate getFechaFinRetirada() { return fechaFinRetirada; }
     public void setFechaFinRetirada(LocalDate fechaFinRetirada) { this.fechaFinRetirada = fechaFinRetirada; }
     public String getNotas() { return notas; }

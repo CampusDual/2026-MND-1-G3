@@ -31,6 +31,12 @@ public class ClinicaAgendaController {
         return ResponseEntity.ok(service.find(tenantContext.getClinicaId(), from, to));
     }
 
+    @GetMapping("/paciente/{patientId}")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<List<CitaClinicaDto>> findByPatient(@PathVariable Long patientId) {
+        return ResponseEntity.ok(service.findByPatient(tenantContext.getClinicaId(), patientId));
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<CitaClinicaDto> create(

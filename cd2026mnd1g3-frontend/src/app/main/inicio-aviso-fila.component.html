@@ -1,0 +1,82 @@
+<div class="fila">
+  <span class="pills">
+    <span class="pill" [class.danger]="vencido()">{{ vencido() ? 'Vencido' : 'Hoy' }}</span>
+    @if (aviso().estado === 'INTENTADO' || aviso().estado === 'CONTACTADO') {
+      <span class="pill" [class.warn]="aviso().estado === 'INTENTADO'" [class.ok]="aviso().estado === 'CONTACTADO'">
+        {{ estadoLabel[aviso().estado] }}
+      </span>
+    }
+  </span>
+  <span class="texto">
+    {{ aviso().titulo }} · <strong>{{ aviso().nombrePaciente }}</strong>
+    <small>
+      Tutor: {{ aviso().nombrePropietario }}@if (aviso().telefonoPropietario) { · {{ aviso().telefonoPropietario }}} · {{ intentos() }}
+    </small>
+    @if (mismoTutor()) {
+      <small class="mismo">Mismo tutor que el aviso anterior: con una llamada vale para los dos</small>
+    }
+  </span>
+
+  <span class="acciones">
+    @if (modo() === 'llamando') {
+      <span class="pregunta">¿Qué pasó?</span>
+      <button type="button" class="primary" [disabled]="busy()" (click)="resultadoLlamada('contactado')">Contactado</button>
+      <button type="button" [disabled]="busy()" (click)="resultadoLlamada('sin-respuesta')">Sin respuesta</button>
+      <button type="button" class="quiet" (click)="abrir(null)">Cancelar</button>
+    } @else if (modo() === null) {
+      @if (contactado()) {
+        <button type="button" class="primary" [class.outline]="!destacado()" [disabled]="busy()" (click)="darCita()">Dar cita</button>
+        <button type="button" [disabled]="busy()" (click)="hecho()">Hecho</button>
+      } @else {
+        <button type="button" class="primary" [class.outline]="!destacado()" [disabled]="busy()" (click)="abrir('llamando')">
+          {{ aviso().estado === 'INTENTADO' ? 'Llamar otra vez' : 'Llamar' }}
+        </button>
+      }
+      <button type="button" class="quiet" (click)="abrir('posponer')">Posponer</button>
+      <button type="button" class="quiet" (click)="abrir('descartar')">Descartar</button>
+    }
+  </span>
+
+  @if (modo() === 'posponer') {
+    <div class="bloque">
+      <span class="etiqueta">Posponer hasta</span>
+      <div class="acciones">
+        @for (plazo of plazos; track plazo.days) {
+          <button type="button" [disabled]="busy()" (click)="posponerEn(plazo.days)">{{ plazo.label }}</button>
+        }
+        <input type="date" [min]="today" [value]="postponeDate()" aria-label="Otra fecha"
+          (input)="postponeDate.set($any($event.target).value)">
+        <button type="button" class="primary" [disabled]="busy()" (click)="confirmarPosponer()">Guardar fecha</button>
+        <button type="button" class="quiet" (click)="abrir(null)">Cancelar</button>
+      </div>
+    </div>
+  }
+
+  @if (modo() === 'descartar') {
+    <div class="bloque">
+      <span class="etiqueta">Motivo del descarte</span>
+      <select aria-label="Motivo del descarte" [value]="discardReason()"
+        (change)="discardReason.set($any($event.target).value); confirmBaja.set(false)">
+        @for (motivo of motivos; track motivo[0]) {
+          <option [value]="motivo[0]" [selected]="motivo[0] === discardReason()">{{ motivo[1] }}</option>
+        }
+      </select>
+      <input type="text" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota del descarte"
+        [value]="discardNote()" (input)="discardNote.set($any($event.target).value)">
+      @if (esBaja()) {
+        <label class="baja">
+          <input type="checkbox" [checked]="confirmBaja()" (change)="confirmBaja.set($any($event.target).checked)">
+          Confirmo la baja de {{ aviso().nombrePaciente }}: su ficha pasa a solo lectura y se descartan sus demás avisos.
+        </label>
+      }
+      <div class="acciones">
+        <button type="button" class="primary" [disabled]="busy()" (click)="confirmarDescartar()">Descartar aviso</button>
+        <button type="button" class="quiet" (click)="abrir(null)">Cancelar</button>
+      </div>
+    </div>
+  }
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</div>

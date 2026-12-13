@@ -16,6 +16,7 @@ public class ProtocolEventDto {
     private Integer nextReminderDays;
     private EventStatus status;
     private Long animalId;
+    private String animalEarTag;
     private Long farmId;
     private Integer nextCycleDays;
     private Long loteStockId;
@@ -51,6 +52,8 @@ public class ProtocolEventDto {
     public void setNextReminderDays(Integer nextReminderDays) { this.nextReminderDays = nextReminderDays; }
     public EventStatus getStatus() { return status; }
     public void setStatus(EventStatus status) { this.status = status; }
+    public String getAnimalEarTag() { return animalEarTag; }
+    public void setAnimalEarTag(String animalEarTag) { this.animalEarTag = animalEarTag; }
     public Long getAnimalId() { return animalId; }
     public void setAnimalId(Long animalId) { this.animalId = animalId; }
     public Long getFarmId() { return farmId; }

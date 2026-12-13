@@ -1,7 +1,6 @@
-<main class="alta-page">
-  <header class="alta-header">
+<main class="page">
+  <header class="page-head">
     <div>
-      <span class="eyebrow">VETCONTROL · CLÍNICAS</span>
       <h1>Alta de paciente</h1>
       <p>Registra el tutor y la ficha clínica en un único guardado.</p>
     </div>
@@ -90,7 +89,9 @@
           <label>Email<input formControlName="email" type="email">
             @if (fieldError(ownerForm.controls.email)) { <small class="field-error">{{ fieldError(ownerForm.controls.email) }}</small> }
           </label>
-          <label>DNI/NIF<input formControlName="dniNif"></label>
+          <label>DNI/NIF<input formControlName="dniNif">
+            @if (ownerForm.controls.dniNif.invalid) { <small class="field-error">Entre 6 y 20 letras o números, sin espacios ni guiones.</small> }
+          </label>
         </fieldset>
         @if (duplicateOwner(); as duplicate) {
           <div class="duplicate" role="alert">
@@ -126,9 +127,12 @@
           </div>
         </fieldset>
         <label>Raza
-          <select formControlName="raza">
-            @for (breed of breeds(); track breed) { <option [value]="breed">{{ breed }}</option> }
-          </select>
+          <input formControlName="raza" list="alta-breed-options" maxlength="100" autocomplete="off"
+            placeholder="Elige una sugerencia o escribe la raza">
+          <datalist id="alta-breed-options">
+            @for (breed of breeds(); track breed) { <option [value]="breed"></option> }
+          </datalist>
+          <small class="muted">Si no figura en la lista, escríbela igualmente. Vacío = sin raza definida.</small>
         </label>
         <label class="toggle-line">
           <input formControlName="sinMicrochip" type="checkbox">

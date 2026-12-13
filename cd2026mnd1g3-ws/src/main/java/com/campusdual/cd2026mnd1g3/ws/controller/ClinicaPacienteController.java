@@ -39,7 +39,7 @@ public class ClinicaPacienteController {
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(service.findPacientes(
                 tenantContext.getClinicaId(), propietario,
-                search == null ? nombre : search, microchip,
+                nombre, search, microchip,
                 sinMicrochip, especie, raza, filter, pageable));
     }
 
@@ -53,15 +53,22 @@ public class ClinicaPacienteController {
     @GetMapping("/owners")
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<PageResponseDto<PropietarioDirectoryDto>> findOwners(
+            @RequestParam(required = false) String search,
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(service.findPropietarios(
-                tenantContext.getClinicaId(), pageable));
+                tenantContext.getClinicaId(), search, pageable));
     }
 
     @GetMapping("/summary")
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
     public ResponseEntity<ClinicPatientCountsDto> findPatientCounts() {
         return ResponseEntity.ok(service.findPatientCounts(tenantContext.getClinicaId()));
+    }
+
+    @GetMapping("/alerts/labels")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<List<String>> findAlertLabels() {
+        return ResponseEntity.ok(service.findAlertLabels(tenantContext.getClinicaId()));
     }
 
     @PostMapping("/{patientId}/alerts")
@@ -88,6 +95,12 @@ public class ClinicaPacienteController {
             @Valid @RequestBody MarkPatientDeceasedRequestDto request) {
         return ResponseEntity.ok(service.markDeceased(
                 tenantContext.getClinicaId(), patientId, request.confirmed()));
+    }
+
+    @PostMapping("/{patientId}/reactivate")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN')")
+    public ResponseEntity<PacienteClinicaDto> reactivate(@PathVariable Long patientId) {
+        return ResponseEntity.ok(service.reactivate(tenantContext.getClinicaId(), patientId));
     }
 
     @PatchMapping("/{patientId}")

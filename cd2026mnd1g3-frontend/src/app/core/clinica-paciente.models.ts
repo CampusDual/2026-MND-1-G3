@@ -131,6 +131,10 @@ export interface ConsultaSoap {
   analysis?: string;
   plan?: string;
   annulled?: boolean;
+  /** Cita que se atendió en esta consulta, si nació de una. */
+  citaId?: number;
+  /** Motivo de esa cita, copiado al guardar la consulta. */
+  motivo?: string;
 }
 
 export interface CreateConsultaSoapRequest {
@@ -140,6 +144,8 @@ export interface CreateConsultaSoapRequest {
   objective?: string;
   analysis?: string;
   plan?: string;
+  /** Cita que se está atendiendo; al guardar, queda completada. */
+  citaId?: number;
 }
 
 export interface Veterinarian {

@@ -30,7 +30,7 @@ export class OwnerEditorComponent {
     nombre: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     apellidos: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     telefono: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    dniNif: new FormControl('', { nonNullable: true }),
+    dniNif: new FormControl('', { nonNullable: true, validators: [Validators.pattern(/^\s*([A-Za-z0-9]{6,20})?\s*$/)] }),
     email: new FormControl('', { nonNullable: true, validators: [Validators.email] })
   });
 

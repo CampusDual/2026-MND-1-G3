@@ -119,4 +119,23 @@ public class AvisoClinicoEntity {
     public void setDiscardedAt(LocalDateTime discardedAt) { this.discardedAt = discardedAt; }
     public VacunaClinicaEntity getVaccine() { return vaccine; }
     public void setVaccine(VacunaClinicaEntity vaccine) { this.vaccine = vaccine; }
+
+    /**
+     * Único punto donde cambia el estado: alertStatus y los datos de descarte se derivan de
+     * aquí, así que nunca pueden quedar contradiciéndose con {@code estado}.
+     */
+    public void aplicarEstado(EstadoAvisoClinico nuevo, MotivoDescarteAviso motivo, String texto) {
+        boolean descartado = nuevo == EstadoAvisoClinico.DESCARTADA;
+        this.estado = nuevo;
+        this.alertStatus = nuevo == EstadoAvisoClinico.COMPLETADO ? "COMPLETED"
+                : descartado ? "DISCARDED" : "ACTIVE";
+        this.motivoDescarte = descartado ? (motivo == null ? MotivoDescarteAviso.OTRO : motivo) : null;
+        this.discardReason = descartado ? texto : null;
+        this.discardedAt = descartado ? LocalDateTime.now() : null;
+        this.fechaActualizacion = LocalDateTime.now();
+    }
+
+    public boolean isAbierto() {
+        return !"COMPLETED".equals(alertStatus) && !"DISCARDED".equals(alertStatus);
+    }
 }

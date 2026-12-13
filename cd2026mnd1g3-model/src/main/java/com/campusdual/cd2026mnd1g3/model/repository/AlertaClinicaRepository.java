@@ -11,6 +11,15 @@ public interface AlertaClinicaRepository extends JpaRepository<AlertaClinicaEnti
     List<AlertaClinicaEntity> findByClinicIdAndPatientIdAndActiveTrueOrderByLabelAsc(
             Long clinicId, Long patientId);
 
+    List<AlertaClinicaEntity> findByClinicIdAndPatientIdInAndActiveTrueOrderByLabelAsc(
+            Long clinicId, java.util.Collection<Long> patientIds);
+    Optional<AlertaClinicaEntity> findFirstByClinicIdAndAlertKeyAndActiveTrueOrderByIdAsc(
+            Long clinicId, String alertKey);
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT DISTINCT alert.label FROM AlertaClinicaEntity alert
+            WHERE alert.clinicId = :clinicId AND alert.active = true
+            """)
+    List<String> findDistinctActiveLabels(@org.springframework.data.repository.query.Param("clinicId") Long clinicId);
     Optional<AlertaClinicaEntity> findByIdAndClinicIdAndPatientId(
             Long id, Long clinicId, Long patientId);
 

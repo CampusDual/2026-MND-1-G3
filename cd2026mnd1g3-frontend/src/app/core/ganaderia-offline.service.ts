@@ -11,6 +11,8 @@ export class GanaderiaOfflineService {
   readonly pending = signal<GanaderiaOperacionCampo[]>(this.readQueue());
   readonly synchronizedOperationIds = new Subject<string[]>();
   readonly syncErrors = new Subject<void>();
+  /** Motivos de las operaciones que el servidor rechazó: no se reintentan, se sacan de la cola. */
+  readonly rejectedOperations = new Subject<string>();
 
   enqueue(operation: Omit<GanaderiaOperacionCampo, 'operationId' | 'createdAt' | 'sincronizada'>): string {
     const queued: GanaderiaOperacionCampo = {
@@ -40,8 +42,11 @@ export class GanaderiaOfflineService {
           .filter(response => response.estado === 'SINCRONIZADA')
           .map(response => response.operationId)
           .filter(operationId => sentOperationIds.has(operationId)));
+        const rejected = responses.filter(response =>
+          response.estado === 'RECHAZADA' && sentOperationIds.has(response.operationId));
+        const rejectedIds = new Set(rejected.map(response => response.operationId));
         const remaining = this.pending().filter(operation =>
-          !confirmedIds.has(operation.operationId));
+          !confirmedIds.has(operation.operationId) && !rejectedIds.has(operation.operationId));
         try {
           if (remaining.length === 0) {
             localStorage.removeItem(this.storageKey);
@@ -54,7 +59,8 @@ export class GanaderiaOfflineService {
           this.syncing = false;
           return;
         }
-        const unconfirmedIds = [...sentOperationIds].filter(id => !confirmedIds.has(id));
+        rejected.forEach(response => this.rejectedOperations.next(response.detalle ?? 'Operación rechazada.'));
+        const unconfirmedIds = [...sentOperationIds].filter(id => !confirmedIds.has(id) && !rejectedIds.has(id));
         if (unconfirmedIds.length) this.syncErrors.next();
         if (confirmedIds.size) this.synchronizedOperationIds.next([...confirmedIds]);
         this.syncing = false;

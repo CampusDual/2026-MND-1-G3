@@ -82,6 +82,21 @@ public class RestExceptionHandler {
         return handleBadRequest(new IllegalArgumentException("Hay un dato con un formato o tamaño no válido"));
     }
 
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class})
+    public ResponseEntity<Map<String, Object>> handleMissingParameter(Exception exception) {
+        String name = exception instanceof org.springframework.web.bind.MissingServletRequestParameterException parameter
+                ? parameter.getParameterName()
+                : ((org.springframework.web.multipart.support.MissingServletRequestPartException) exception).getRequestPartName();
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Falta el parámetro obligatorio '" + name + "'");
+    }
+
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class,
+            org.springframework.web.servlet.NoHandlerFoundException.class})
+    public ResponseEntity<Map<String, Object>> handleNoResource(Exception exception) {
+        return buildErrorResponse(HttpStatus.NOT_FOUND, "Recurso no encontrado");
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleTooLarge(MaxUploadSizeExceededException exception) {
         return buildErrorResponse(HttpStatus.PAYLOAD_TOO_LARGE, "El archivo es demasiado grande (máximo 10 MB)");

@@ -3,6 +3,7 @@ package com.campusdual.cd2026mnd1g3.ws.controller;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaAnimalPageDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmSummaryDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaGroupDto;
+import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaRetiradaDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmPageDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AltaGanaderiaAnimalRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AnimalDto;
@@ -49,7 +50,7 @@ public class GanaderiaHierarchyController {
     @PostMapping("/explotaciones")
     @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN','ROLE_FARM_MANAGER')")
     public ResponseEntity<GanaderiaFarmSummaryDto> createFarm(
-            @RequestBody AltaExplotacionRequestDto request) {
+            @Valid @RequestBody AltaExplotacionRequestDto request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 service.createFarm(tenantContext.getClinicaId(), request));
     }
@@ -74,6 +75,28 @@ public class GanaderiaHierarchyController {
         return ResponseEntity.ok(service.findAnimals(
                 tenantContext.getClinicaId(), farmId, type,
                 groupId, search, pageable));
+    }
+
+    /**
+     * Igual que la ruta con el grupo en el camino, pero el grupo va como parámetro: un nombre como
+     * «Sector A/B» o con «%» no se puede poner en la ruta (el servidor rechaza esos caracteres codificados).
+     */
+    @GetMapping("/explotaciones/{farmId}/animales")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN','ROLE_FARM_MANAGER')")
+    public ResponseEntity<GanaderiaAnimalPageDto> findAnimalsByGroup(
+            @PathVariable Long farmId,
+            @RequestParam String group,
+            @RequestParam GanaderiaGroupType type,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(service.findAnimals(
+                tenantContext.getClinicaId(), farmId, type, group, search, pageable));
+    }
+
+    @GetMapping("/explotaciones/{farmId}/retiradas")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN','ROLE_FARM_MANAGER')")
+    public ResponseEntity<List<GanaderiaRetiradaDto>> findRetiradas(@PathVariable Long farmId) {
+        return ResponseEntity.ok(service.findRetiradas(tenantContext.getClinicaId(), farmId));
     }
 
     @PostMapping("/explotaciones/{farmId}/animales")

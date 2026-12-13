@@ -14,7 +14,7 @@ export interface Farm {
   name: string;
   regaCode: string;
   mainSpecies: string;
-  managerName: string;
+  managerName?: string;
   clinicaId?: number;
   veterinarianAssignedPhone?: string;
 }
@@ -29,8 +29,9 @@ export interface ProtocolEvent {
   withdrawalEndDate?: string;
   nextReminderDays?: number;
   nextCycleDays?: number;
-  status?: string;
+  status?: 'PROGRAMADO' | 'APLICADO' | 'PENDIENTE_REVISION' | 'VENCIDO';
   animalId?: number;
+  animalEarTag?: string;
   farmId: number;
   loteStockId?: number;
   cantidadUsada?: number;
@@ -64,6 +65,8 @@ export interface LoteStock {
   numeroLote: string;
   fechaCaducidad: string;
   proveedor: string;
+  /** Unidades que quedan (calculado en el servidor). */
+  stockActual: number;
 }
 export interface MovimientoInventario {
   id: number;
@@ -83,7 +86,12 @@ export class LivestockService {
   private readonly http = inject(HttpClient);
   farms(): Observable<Farm[]> { return this.http.get<Farm[]>('/api/explotaciones'); }
   farmById(id: number): Observable<Farm> { return this.http.get<Farm>(`/api/explotaciones/${id}`); }
-  protocols(): Observable<ProtocolEvent[]> { return this.http.get<ProtocolEvent[]>('/api/protocolos'); }
+  protocols(farmId: number): Observable<ProtocolEvent[]> {
+    return this.http.get<ProtocolEvent[]>('/api/protocolos', { params: { farmId } });
+  }
+  applyProtocol(id: number): Observable<ProtocolEvent> {
+    return this.http.post<ProtocolEvent>(`/api/protocolos/${id}/aplicar`, {});
+  }
   alerts(): Observable<AlertaSistema[]> { return this.http.get<AlertaSistema[]>('/api/alertas'); }
   markAlertRead(id: number): Observable<AlertaSistema> { return this.http.post<AlertaSistema>(`/api/alertas/${id}/leida`, {}); }
   confirmAlert(id: number): Observable<AlertaSistema> { return this.http.post<AlertaSistema>(`/api/alertas/${id}/confirmar-granja`, {}); }
