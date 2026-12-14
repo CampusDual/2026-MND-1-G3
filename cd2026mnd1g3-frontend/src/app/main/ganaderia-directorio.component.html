@@ -1,11 +1,45 @@
-<main class="directory-page">
-  <header class="directory-header">
+<div class="page wide">
+  <header class="page-head">
     <div>
-      <span class="eyebrow">VETCONTROL · GRANJAS</span>
-      <h1>Directorio de Explotaciones</h1>
+      <span class="eyebrow">CONTROL GANADERO</span>
+      <h1>Explotaciones</h1>
+      <p>Censo, protocolos y retiradas de las explotaciones que atiende la clínica.</p>
     </div>
-    <button class="primary-action" type="button" (click)="openCreateDrawer()">+ Nueva explotación</button>
+    <div class="head-actions">
+      <a class="secondary-action" routerLink="/ganaderia/inventario">
+        <svg lucidePackage aria-hidden="true" [strokeWidth]="1.75"></svg>
+        Inventario
+      </a>
+      <button class="primary-action" type="button" (click)="openCreateDrawer()">
+        <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg>
+        Nueva explotación
+      </button>
+    </div>
   </header>
+
+  @if (!loading() && !error() && farms().length > 0) {
+    <dl class="kpis" aria-label="Resumen de las explotaciones mostradas">
+      <div><dt>{{ totalElements() === 1 ? 'Explotación' : 'Explotaciones' }}</dt><dd>{{ totalElements() }}</dd></div>
+      <div><dt>{{ totals().heads === 1 ? 'Cabeza' : 'Cabezas' }}</dt><dd>{{ totals().heads }}</dd></div>
+      <div [class.warn]="totals().alerts > 0"><dt>{{ totals().alerts === 1 ? 'Alerta activa' : 'Alertas activas' }}</dt><dd>{{ totals().alerts }}</dd></div>
+      <div [class.warn]="totals().pending > 0"><dt>{{ totals().pending === 1 ? 'Actuación pendiente' : 'Actuaciones pendientes' }}</dt><dd>{{ totals().pending }}</dd></div>
+    </dl>
+  }
+
+  @if (inventoryAlerts().length > 0) {
+    <section class="inventory-alerts" aria-label="Avisos de inventario">
+      <h2>Avisos de inventario <a routerLink="/ganaderia/inventario">Ver inventario</a></h2>
+      @for (alert of inventoryAlerts(); track alert.id) {
+        <article [class.expired]="alert.tipoAlerta === 'LOTE_CADUCADO'">
+          <div>
+            <strong>{{ alert.titulo }}</strong>
+            <span>{{ alert.mensaje }}</span>
+          </div>
+          <button type="button" (click)="markInventoryAlertRead(alert)">Marcar leído</button>
+        </article>
+      }
+    </section>
+  }
 
   <label class="search">Buscar por nombre o REGA
     <input type="search" [formControl]="searchControl" placeholder="Nombre o código REGA">
@@ -27,24 +61,28 @@
     </section>
   } @else {
     <section class="farm-grid">
-      @for (farm of farms(); track farm.farmId) {
-        <a class="farm-card" [routerLink]="['/ganaderia/explotaciones', farm.farmId]">
+      @for (card of cards(); track card.farm.farmId) {
+        <a class="farm-card" [routerLink]="['/ganaderia/explotaciones', card.farm.farmId]">
           <header>
             <div>
-              <h2>{{ farm.name }}</h2>
-              <span>{{ farm.regaCode }} · {{ farm.mainSpecies }}@if (farm.municipality) { · {{ farm.municipality }} }</span>
+              <h2>{{ card.farm.name }}</h2>
+              <span class="meta">{{ card.farm.regaCode }} · {{ speciesLabel(card.farm.mainSpecies) }}@if (card.farm.municipality) { · {{ card.farm.municipality }} }</span>
             </div>
-            <strong>{{ farm.totalHeads }} cabezas</strong>
+            <strong class="heads">{{ card.farm.totalHeads }}<small>{{ card.farm.totalHeads === 1 ? 'cabeza' : 'cabezas' }}</small></strong>
           </header>
-          <div class="subtype-bar">
-            @for (subtype of farm.subtypes; track subtype.groupId) {
-              <span [style.width.%]="subtype.percentage"
-                [attr.title]="subtype.label + ': ' + subtype.heads"></span>
+          <div class="split" role="img" [attr.aria-label]="'Reparto por subtipo de ' + card.farm.name">
+            @for (segment of card.segments; track segment.label) {
+              <span [style.width.%]="segment.percentage" [style.background]="segment.color"></span>
             }
           </div>
+          <ul class="legend">
+            @for (segment of card.segments; track segment.label) {
+              <li><i [style.background]="segment.color"></i>{{ segment.label }} <b>{{ segment.percentage | number:'1.0-1' }}%</b></li>
+            }
+          </ul>
           <footer>
-            <span>{{ farm.activeAlerts }} alertas activas</span>
-            <span>{{ farm.pendingActions }} actuaciones pendientes</span>
+            <span class="chip" [class.warn]="card.farm.activeAlerts > 0">{{ card.farm.activeAlerts }} {{ card.farm.activeAlerts === 1 ? 'alerta activa' : 'alertas activas' }}</span>
+            <span class="chip" [class.warn]="card.farm.pendingActions > 0">{{ card.farm.pendingActions }} {{ card.farm.pendingActions === 1 ? 'actuación pendiente' : 'actuaciones pendientes' }}</span>
           </footer>
         </a>
       }
@@ -55,22 +93,24 @@
       <button type="button" [disabled]="page() + 1 >= totalPages()" (click)="setPage(page() + 1)">Siguiente</button>
     </footer>
   }
-</main>
+</div>
 
 @if (createDrawerOpen()) {
   <div class="drawer-backdrop" (click)="closeCreateDrawer()">
     <aside class="create-drawer" role="dialog" aria-modal="true" aria-labelledby="create-farm-title"
-      (click)="$event.stopPropagation()">
+      cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (click)="$event.stopPropagation()">
       <header>
         <div>
           <span class="eyebrow">NUEVA ALTA</span>
           <h2 id="create-farm-title">Nueva explotación</h2>
         </div>
-        <button class="close-button" type="button" aria-label="Cerrar" (click)="closeCreateDrawer()">×</button>
+        <button class="close-button" type="button" aria-label="Cerrar" (click)="closeCreateDrawer()">
+          <svg lucideX aria-hidden="true" [strokeWidth]="1.75"></svg>
+        </button>
       </header>
       <form [formGroup]="createForm" (ngSubmit)="createFarm()">
         <label>Nombre de la explotación
-          <input formControlName="name" maxlength="120" placeholder="Ej. Granja San Isidro" autocomplete="organization">
+          <input formControlName="name" cdkFocusInitial maxlength="120" placeholder="Ej. Granja San Isidro" autocomplete="organization">
         </label>
         @if (createForm.controls.name.touched && createForm.controls.name.invalid) {
           <small class="field-error">El nombre es obligatorio (máximo 120 caracteres).</small>
@@ -113,8 +153,4 @@
       </form>
     </aside>
   </div>
-}
-
-@if (toast()) {
-  <div class="directory-toast" role="status">{{ toast() }}</div>
 }

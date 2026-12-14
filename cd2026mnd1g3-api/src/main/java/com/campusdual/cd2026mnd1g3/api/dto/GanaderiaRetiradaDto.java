@@ -12,6 +12,8 @@ public record GanaderiaRetiradaDto(
         /** Nulo si el estado se puso a mano y no hay protocolo asociado. */
         String medicamento,
         String protocolo,
+        /** Número del lote de medicamento usado, si el protocolo descontó stock. */
+        String lote,
         LocalDate fechaInicio,
         /** Nula si la retirada se marcó sin fecha de fin. */
         LocalDate fechaFin,

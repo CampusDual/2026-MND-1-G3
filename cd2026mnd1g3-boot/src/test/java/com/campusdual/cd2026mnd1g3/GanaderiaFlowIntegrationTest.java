@@ -96,7 +96,7 @@ class GanaderiaFlowIntegrationTest {
         ProtocolEventDto individual = protocolos.registrarProtocolo(CLINICA,
                 protocolo(farm.getId(), vaca.getId(), hoy, 10, 7));
         int n = protocolos.registrarProtocoloMasivo(CLINICA, farm.getId(), new GanaderiaProtocoloMasivoRequestDto(
-                List.of(ternero.getId()), EventType.TRATAMIENTO_MEDICO, "Masivo", hoy, 10, null, "Amoxicilina", 7));
+                List.of(ternero.getId()), EventType.TRATAMIENTO_MEDICO, "Masivo", hoy, 10, null, "Amoxicilina", 7, null, null));
         assertEquals(1, n);
         assertEquals(EventStatus.APLICADO, individual.getStatus());
         for (AnimalEntity animal : List.of(vaca, ternero)) {

@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { LucideArrowLeftRight, LucideChevronRight, LucideRefreshCw, LucideScanLine } from '@lucide/angular';
 import { fromEvent, interval } from 'rxjs';
 import { GanaderiaHudStateService } from '../core/ganaderia-hud-state.service';
 import { GanaderiaOfflineService } from '../core/ganaderia-offline.service';
@@ -11,13 +12,18 @@ import { GanaderiaScannerService } from '../core/ganaderia-scanner.service';
 import { GanaderiaHierarchyService } from '../core/ganaderia-hierarchy.service';
 import { AlertService } from '../core/alert.service';
 import { LivestockService } from '../core/livestock.service';
+import { ToastService } from '../core/toast.service';
+import { ToastOutletComponent } from '../shared/toast-outlet/toast-outlet.component';
 
 /** Shell HUD único para las vistas de explotaciones ganaderas. */
 @Component({
   selector: 'app-ganaderia-hud',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, RouterLink, RouterOutlet],
+  imports: [
+    CommonModule, FormsModule, RouterLink, RouterOutlet, ToastOutletComponent,
+    LucideArrowLeftRight, LucideChevronRight, LucideRefreshCw, LucideScanLine
+  ],
   templateUrl: './ganaderia-hud.component.html',
   styleUrl: './ganaderia-hud.component.scss'
 })
@@ -29,12 +35,12 @@ export class GanaderiaHudComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly alertService = inject(AlertService);
   private readonly livestock = inject(LivestockService);
+  private readonly toast = inject(ToastService);
   readonly connectionState = this.alertService.connected.asObservable();
 
   readonly online = signal(navigator.onLine);
   readonly scanInput = signal('');
   readonly quickDetail = signal('');
-  readonly toast = signal('');
   readonly lastScannedAnimalId = signal<number | null>(null);
   readonly lastScannedFarmId = signal<number | null>(null);
 
@@ -42,19 +48,19 @@ export class GanaderiaHudComponent {
     this.alertService.connect();
     this.livestock.alerts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: alerts => this.alertService.setInitialAlerts(alerts),
-      error: () => this.toast.set('No se pudieron cargar las alertas.')
+      error: () => this.toast.error('No se pudieron cargar las alertas.')
     });
     this.offline.synchronizedOperationIds.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(ids => {
       if (this.pendingSyncOperationId && ids.includes(this.pendingSyncOperationId)) {
-        this.toast.set('Incidencia sincronizada.');
+        this.toast.success('Incidencia sincronizada.');
         this.pendingSyncOperationId = null;
       }
     });
     this.offline.rejectedOperations.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(reason => this.toast.set(`Incidencia rechazada: ${reason}`));
+      .subscribe(reason => this.toast.error(`Incidencia rechazada: ${reason}`));
     this.offline.syncErrors.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.pendingSyncOperationId) {
-        this.toast.set('No se pudo sincronizar la incidencia; permanece en la cola.');
+        this.toast.error('No se pudo sincronizar la incidencia; permanece en la cola.');
       }
     });
     fromEvent(window, 'online').pipe(takeUntilDestroyed(this.destroyRef))
@@ -69,7 +75,7 @@ export class GanaderiaHudComponent {
     if (!crotal) return;
     const farmId = this.state.activeFarmId();
     if (farmId === null) {
-      this.toast.set('Selecciona una explotación antes de escanear.');
+      this.toast.error('Selecciona una explotación antes de escanear.');
       return;
     }
     this.hierarchy.findByCrotal(farmId, crotal)
@@ -79,11 +85,11 @@ export class GanaderiaHudComponent {
           ids.includes(animal.id) ? ids : [...ids, animal.id]);
         this.lastScannedAnimalId.set(animal.id);
         this.lastScannedFarmId.set(farmId);
-        this.toast.set(`Crotal ${crotal} encontrado y seleccionado.`);
+        this.toast.success(`Crotal ${crotal} encontrado y seleccionado.`);
         this.quickDetail.set(`Crotal ${crotal} seleccionado`);
         this.scanInput.set('');
       },
-      error: (error: unknown) => this.toast.set(error instanceof HttpErrorResponse && error.status === 404
+      error: (error: unknown) => this.toast.error(error instanceof HttpErrorResponse && error.status === 404
         ? `El crotal ${crotal} no está en esta explotación.`
         : 'No se pudo consultar el crotal.')
     });
@@ -92,7 +98,7 @@ export class GanaderiaHudComponent {
   addOfflineOperation(): void {
     const farmId = this.state.activeFarmId();
     if (farmId === null) {
-      this.toast.set('Selecciona una explotación antes de registrar una incidencia.');
+      this.toast.error('Selecciona una explotación antes de registrar una incidencia.');
       return;
     }
     let operationId: string;
@@ -106,15 +112,15 @@ export class GanaderiaHudComponent {
           : undefined
       });
     } catch {
-      this.toast.set('No se pudo guardar la incidencia en la cola local.');
+      this.toast.error('No se pudo guardar la incidencia en la cola local.');
       return;
     }
     if (!navigator.onLine) {
-      this.toast.set('Incidencia guardada pendiente de sincronizar.');
+      this.toast.success('Incidencia guardada pendiente de sincronizar.');
       return;
     }
     this.pendingSyncOperationId = operationId;
-    this.toast.set('Enviando incidencia y esperando confirmación...');
+    this.toast.success('Enviando incidencia y esperando confirmación...');
     this.offline.syncPending();
   }
 

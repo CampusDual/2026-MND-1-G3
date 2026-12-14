@@ -1,47 +1,56 @@
-<main class="hud-shell">
-  <header class="hud-top">
-    <nav class="hud-breadcrumbs" aria-label="Migas de pan">
-      <a routerLink="/ganaderia">Menú de Explotaciones</a>
+<div class="farm-shell">
+  <header class="topbar">
+    <a class="brand" routerLink="/ganaderia" aria-label="Vetora, ir al directorio de explotaciones">
+      <img class="brand-mark" src="brand/vetora-mark.png" width="327" height="249" alt="" decoding="async">
+      <span class="brand-copy"><strong>Vetora</strong><small>Control ganadero</small></span>
+    </a>
+
+    <nav class="crumbs" aria-label="Migas de pan">
+      <a routerLink="/ganaderia">Explotaciones</a>
+      @if (state.activeFarmId() !== null && state.activeFarmName()) {
+        <svg lucideChevronRight aria-hidden="true" [strokeWidth]="1.75"></svg>
+        <strong aria-current="page">{{ state.activeFarmName() }}</strong>
+      } @else if (state.sectionLabel()) {
+        <svg lucideChevronRight aria-hidden="true" [strokeWidth]="1.75"></svg>
+        <strong aria-current="page">{{ state.sectionLabel() }}</strong>
+      }
     </nav>
 
-    <div class="hud-tools">
-      <button type="button" [class.active]="scanner.active()" (click)="scanner.toggle()">Escaneo rápido</button>
+    <div class="tools">
       @if (offline.pending().length > 0) {
-        <button type="button" class="pending-sync" (click)="offline.syncPending()"
+        <button type="button" class="tool pending-sync" (click)="offline.syncPending()"
           title="Se reintenta solo cada 30 segundos">
-          {{ offline.pending().length }} {{ offline.pending().length === 1 ? 'incidencia pendiente' : 'incidencias pendientes' }} de sincronizar · Reintentar
+          <svg lucideRefreshCw aria-hidden="true" [strokeWidth]="1.75"></svg>
+          <span>{{ offline.pending().length }} {{ offline.pending().length === 1 ? 'incidencia pendiente' : 'incidencias pendientes' }} · Reintentar</span>
         </button>
       }
-      <a class="exit" routerLink="/portal">← Cambiar de módulo</a>
-    </div>
-
-    @if (scanner.active()) {
-      <div class="scanner-bar">
-        <label>Crotal / RFID
-          <input
-            type="text"
-            [ngModel]="scanInput()"
-            (ngModelChange)="scanInput.set($event)"
-            (keydown.enter)="scanEnter()"
-            autofocus
-            placeholder="Escanea o escribe y pulsa Enter">
-        </label>
-        <button type="button" (click)="addOfflineOperation()">Guardar incidencia rápida</button>
-      </div>
-    }
-    <div class="hud-kpis" aria-label="Indicadores ganaderos">
-      @if (state.visibleFarms() > 0) { <span><strong>{{ state.visibleFarms() }}</strong> {{ state.visibleFarms() === 1 ? 'explotación' : 'explotaciones' }}</span> }
-      <span><strong>{{ state.totalHeads() }}</strong> cabezas visibles</span>
-      <span><strong>{{ state.activeAlerts() }}</strong> {{ state.activeAlerts() === 1 ? 'alerta activa' : 'alertas activas' }}</span>
-      <span><strong>{{ state.pendingActions() }}</strong> {{ state.pendingActions() === 1 ? 'actuación pendiente' : 'actuaciones pendientes' }}</span>
+      <button type="button" class="tool" [class.active]="scanner.active()" [attr.aria-pressed]="scanner.active()"
+        aria-label="Escaneo rápido" title="Escaneo rápido" (click)="scanner.toggle()">
+        <svg lucideScanLine aria-hidden="true" [strokeWidth]="1.75"></svg><span>Escaneo rápido</span>
+      </button>
+      <a class="tool" routerLink="/portal" aria-label="Cambiar de módulo" title="Cambiar de módulo">
+        <svg lucideArrowLeftRight aria-hidden="true" [strokeWidth]="1.75"></svg><span>Cambiar de módulo</span>
+      </a>
     </div>
   </header>
 
-  <section class="hud-content">
-    <router-outlet></router-outlet>
-  </section>
-
-  @if (toast()) {
-    <div class="hud-toast" role="status">{{ toast() }}</div>
+  @if (scanner.active()) {
+    <div class="scanner-bar">
+      <label>Crotal / RFID
+        <input
+          type="text"
+          [ngModel]="scanInput()"
+          (ngModelChange)="scanInput.set($event)"
+          (keydown.enter)="scanEnter()"
+          autofocus
+          placeholder="Escanea o escribe y pulsa Enter">
+      </label>
+      <button type="button" (click)="addOfflineOperation()">Guardar incidencia rápida</button>
+    </div>
   }
-</main>
+
+  <main class="hud-content" id="main-content">
+    <router-outlet></router-outlet>
+  </main>
+  <app-toast-outlet />
+</div>

@@ -25,8 +25,9 @@ public interface ProtocolEventRepository extends JpaRepository<ProtocolEventEnti
 
     @Query("""
             select count(e)
-            from ProtocolEventEntity e
+            from ProtocolEventEntity e left join e.animal an
             where e.farm.clinicaId = :clinicaId
+              and (an is null or an.fechaBaja is null)
               and e.farm.id = :farmId
               and e.status in (com.campusdual.cd2026mnd1g3.api.enums.EventStatus.PROGRAMADO,
                                com.campusdual.cd2026mnd1g3.api.enums.EventStatus.VENCIDO)
@@ -36,8 +37,9 @@ public interface ProtocolEventRepository extends JpaRepository<ProtocolEventEnti
 
     @Query("""
             select e.farm.id, count(e)
-            from ProtocolEventEntity e
+            from ProtocolEventEntity e left join e.animal an
             where e.farm.clinicaId = :clinicaId
+              and (an is null or an.fechaBaja is null)
               and e.farm.id in :farmIds
               and e.status in (com.campusdual.cd2026mnd1g3.api.enums.EventStatus.PROGRAMADO,
                                com.campusdual.cd2026mnd1g3.api.enums.EventStatus.VENCIDO)

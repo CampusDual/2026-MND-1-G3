@@ -18,5 +18,8 @@ public record GanaderiaProtocoloMasivoRequestDto(
         @Min(0) int withdrawalDays,
         LocalDate withdrawalEndDate,
         @Size(max = 120) String medication,
-        Integer nextCycleDays
+        Integer nextCycleDays,
+        /** Lote del que sale el medicamento y unidades por animal: van juntos o ninguno. */
+        Long loteStockId,
+        Double cantidadPorAnimal
 ) {}

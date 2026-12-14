@@ -7,6 +7,21 @@ export type GanaderiaSpecies =
   | 'PORCINO'
   | 'MIXTO'
   | 'VACUNO_CARNE';
+export const SPECIES_LABELS: Record<GanaderiaSpecies, string> = {
+  VACUNO_LECHE: 'Vacuno de leche',
+  VACUNO_CEBO: 'Vacuno de cebo',
+  VACUNO_CARNE: 'Vacuno de carne',
+  OVINO: 'Ovino',
+  CAPRINO: 'Caprino',
+  PORCINO: 'Porcino',
+  MIXTO: 'Mixto'
+};
+
+/** Etiqueta en castellano de una especie; si llega un código desconocido se muestra tal cual. */
+export function speciesLabel(species: string | null | undefined): string {
+  return species ? SPECIES_LABELS[species as GanaderiaSpecies] ?? species : '';
+}
+
 export type GanaderiaEstadoSanitario =
   | 'SANO'
   | 'EN_TRATAMIENTO'
@@ -61,6 +76,13 @@ export interface GanaderiaAnimal {
   cantidadCabezas?: number;
 }
 
+export type MotivoBaja = 'MUERTE' | 'VENTA' | 'SACRIFICIO' | 'TRASLADO';
+
+export interface BajaAnimalRequest {
+  motivo: MotivoBaja;
+  fecha: string;
+}
+
 export interface GanaderiaRetirada {
   animalId: number;
   crotal: string;
@@ -70,6 +92,8 @@ export interface GanaderiaRetirada {
   /** Vacío si el estado se puso a mano y no hay protocolo detrás. */
   medicamento?: string;
   protocolo?: string;
+  /** Lote del medicamento usado, si el protocolo descontó stock. */
+  lote?: string;
   fechaInicio?: string;
   fechaFin?: string;
   diasRestantes?: number;
@@ -123,6 +147,9 @@ export interface GanaderiaBulkProtocoloRequest {
   withdrawalEndDate?: string;
   medication?: string;
   nextCycleDays?: number;
+  /** Lote del que sale el medicamento y unidades por animal: van juntos o ninguno. */
+  loteStockId?: number;
+  cantidadPorAnimal?: number;
 }
 
 export interface AltaGanaderiaAnimalRequest {

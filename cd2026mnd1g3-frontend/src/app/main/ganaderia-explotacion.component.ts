@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { A11yModule } from '@angular/cdk/a11y';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { LucideDownload, LucidePlus, LucideX } from '@lucide/angular';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, combineLatest, debounceTime, distinctUntilChanged, map } from 'rxjs';
 import { GanaderiaHierarchyService } from '../core/ganaderia-hierarchy.service';
 import {
@@ -11,7 +13,9 @@ import {
   GanaderiaGroup,
   GanaderiaGroupType,
   GanaderiaEstadoSanitario,
-  GanaderiaRetirada
+  GanaderiaRetirada,
+  MotivoBaja,
+  speciesLabel
 } from '../core/ganaderia-hierarchy.models';
 import { OpcionesClasificacion } from '../core/ganaderia-hierarchy.models';
 import { GanaderiaHudStateService } from '../core/ganaderia-hud-state.service';
@@ -25,6 +29,7 @@ import {
   ProtocolEventType
 } from '../core/livestock.service';
 import { AlertService } from '../core/alert.service';
+import { ToastService } from '../core/toast.service';
 import { httpErrorMessage } from '../core/http-error-message';
 
 type FarmTab = 'animales' | 'protocolos' | 'retiradas' | 'alertas';
@@ -45,7 +50,29 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   RECORDATORIO_CICLICO: 'Recordatorio',
   FIN_RETIRADA_MEDICAMENTO: 'Fin de retirada',
   URGENCIA_ANIMAL_ENFERMO: 'Urgencia',
-  STOCK_BAJO: 'Stock bajo'
+  STOCK_BAJO: 'Stock bajo',
+  LOTE_POR_CADUCAR: 'Lote por caducar',
+  LOTE_CADUCADO: 'Lote caducado'
+};
+
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  VACUNACION: 'Vacunación',
+  TRATAMIENTO_MEDICO: 'Tratamiento médico',
+  PARTO: 'Parto',
+  REVISION_PERIODICA: 'Revisión periódica',
+  // Tipos antiguos que todavía llegan de datos previos.
+  REVISION: 'Revisión',
+  TRATAMIENTO: 'Tratamiento',
+  SANEAMIENTO: 'Saneamiento'
+};
+
+/** Clase visual del estado sanitario: del color depende la lectura rápida de la tabla. */
+const ESTADO_CLASSES: Record<string, string> = {
+  SANO: 'ok',
+  EN_TRATAMIENTO: 'treatment',
+  EN_RETIRADA_MEDICAMENTO: 'withdrawal',
+  ENFERMO: 'sick',
+  CUARENTENA: 'quarantine'
 };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -91,7 +118,7 @@ function normalizeMedicationName(value: string): string {
   selector: 'app-ganaderia-explotacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, A11yModule, LucideDownload, LucidePlus, LucideX],
   templateUrl: './ganaderia-explotacion.component.html',
   styleUrl: './ganaderia-explotacion.component.scss'
 })
@@ -104,11 +131,14 @@ export class GanaderiaExplotacionComponent {
   private readonly hud = inject(GanaderiaHudStateService);
   private readonly livestock = inject(LivestockService);
   private readonly alertService = inject(AlertService);
+  private readonly toast = inject(ToastService);
   private readonly searchChanges = new Subject<string>();
 
   readonly farmId = signal(0);
   readonly farmName = signal('');
   readonly farmHeads = signal<number | null>(null);
+  readonly farmMeta = signal('');
+  readonly speciesLabel = speciesLabel;
   readonly tab = signal<FarmTab>('animales');
   readonly groupType = signal<GanaderiaGroupType>('SUBTIPO');
   readonly groups = signal<GanaderiaGroup[]>([]);
@@ -124,7 +154,6 @@ export class GanaderiaExplotacionComponent {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly addDrawerOpen = signal(false);
-  readonly toast = signal('');
   readonly opciones = signal<OpcionesClasificacion>({
     subtipos: ['Sin clasificar'],
     ubicaciones: ['Sin ubicación'],
@@ -146,6 +175,10 @@ export class GanaderiaExplotacionComponent {
   readonly bulkHealthStatus = signal<GanaderiaEstadoSanitario>('SANO');
   readonly bulkProtocolType = signal<'VACUNACION' | 'REVISION_PERIODICA'>('VACUNACION');
   readonly bulkProtocolTitle = signal('');
+  /** El formulario de protocolo se aplica a los animales seleccionados en vez de a uno o a toda la explotación. */
+  readonly aplicarASeleccion = signal(false);
+  readonly modoSeleccion = computed(() => this.aplicarASeleccion() && this.selectedIds().length > 0);
+  readonly totalBloque = computed(() => (this.protocolQuantity() ?? 0) * this.selectedIds().length);
   readonly protocolTitle = signal('');
   readonly protocolType = signal<ProtocolEventType>('VACUNACION');
   readonly protocolDate = signal(todayLocal());
@@ -169,6 +202,17 @@ export class GanaderiaExplotacionComponent {
   readonly selectedHealthStatus = signal<AnimalHealthStatus>('SANO');
   readonly statusNotes = signal('');
   readonly farmAlerts = computed(() => this.alerts().filter(alert => alert.explotacionId === this.farmId()));
+  // «Activas» son las sin leer cuya fecha ya llegó (las que cuenta el indicador de la cabecera); las futuras son «programadas».
+  readonly activeFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && this.isDue(alert)));
+  readonly scheduledFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && !this.isDue(alert)));
+  readonly alertFilter = signal<'activas' | 'programadas' | 'todas'>('activas');
+  readonly visibleAlerts = computed(() => {
+    switch (this.alertFilter()) {
+      case 'activas': return this.activeFarmAlerts();
+      case 'programadas': return this.scheduledFarmAlerts();
+      default: return this.farmAlerts();
+    }
+  });
   readonly healthStatuses = HEALTH_STATUSES;
   private medicationCatalogLoaded = false;
   private medicationSuggestionPending = true;
@@ -265,6 +309,8 @@ export class GanaderiaExplotacionComponent {
       if (farmId !== this.farmId()) {
         this.farmId.set(farmId);
         this.farmName.set('');
+        this.farmMeta.set('');
+        this.hud.activeFarmName.set('');
         this.farmHeads.set(null);
         this.hud.activeFarmId.set(farmId);
         this.hud.selectedIds.set([]);
@@ -284,6 +330,9 @@ export class GanaderiaExplotacionComponent {
     this.livestock.farmById(this.farmId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: farm => {
         this.farmName.set(farm.name);
+        this.hud.activeFarmName.set(farm.name);
+        this.farmMeta.set([farm.regaCode, speciesLabel(farm.mainSpecies), farm.managerName ? `Responsable: ${farm.managerName}` : '']
+          .filter(Boolean).join(' · '));
       },
       error: () => this.error.set('No se pudo cargar la explotación.')
     });
@@ -339,7 +388,7 @@ export class GanaderiaExplotacionComponent {
 
   /** Libro de tratamientos: las retiradas en curso, listas para abrir en una hoja de cálculo. */
   exportRetiradasCsv(): void {
-    const header = ['Crotal', 'Nombre', 'Subtipo', 'Ubicación', 'Medicamento', 'Protocolo',
+    const header = ['Crotal', 'Nombre', 'Subtipo', 'Ubicación', 'Medicamento', 'Lote', 'Protocolo',
       'Inicio', 'Fin de retirada', 'Días restantes'];
     // Una celda que empieza por = + - @ se ejecutaría como fórmula al abrirla: se neutraliza con una comilla.
     const cell = (value: string | number | undefined): string => {
@@ -347,7 +396,7 @@ export class GanaderiaExplotacionComponent {
       return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
     };
     const rows = this.retiradas().map(item => [item.crotal, item.nombre, item.subtipo, item.ubicacion,
-      item.medicamento ?? 'Sin protocolo (cambio manual)', item.protocolo, item.fechaInicio,
+      item.medicamento ?? 'Sin protocolo (cambio manual)', item.lote, item.protocolo, item.fechaInicio,
       item.fechaFin ?? 'Sin fecha de fin', item.diasRestantes]);
     const csv = '\ufeff' + [header, ...rows].map(row => row.map(cell).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -363,6 +412,18 @@ export class GanaderiaExplotacionComponent {
     this.protocolMedicationSuggested.set(false);
     this.medicationSuggestionPending = true;
     this.applyProtocolMedicationSuggestion();
+  }
+
+  /** Propone la retirada habitual del medicamento, sin pisar lo que la persona ya haya escrito. */
+  private proponerRetirada(medication: Medicamento | undefined): void {
+    if (medication && medication.diasRetiradaDefecto > 0 && !this.protocolWithdrawalDays()) {
+      this.protocolWithdrawalDays.set(medication.diasRetiradaDefecto);
+    }
+  }
+
+  /** El servidor ordena los lotes por caducidad: se propone el que caduca antes, que es el que toca gastar primero. */
+  private proponerLote(): void {
+    this.protocolLotId.set(this.availableLots()[0]?.id ?? null);
   }
 
   onMedicationChange(medicationId: number | null | 'manual'): void {
@@ -386,6 +447,8 @@ export class GanaderiaExplotacionComponent {
       return;
     }
     this.protocolMedicationMode.set('catalog');
+    this.proponerRetirada(this.medications().find(item => item.id === medicationId));
+    this.proponerLote();
     const medication = this.medications().find(item => item.id === medicationId);
     this.protocolMedicationName.set(medication?.nombreComercial ?? '');
   }
@@ -455,6 +518,8 @@ export class GanaderiaExplotacionComponent {
       this.protocolMedicationId.set(medication.id);
       this.protocolMedicationMode.set('catalog');
       this.protocolMedicationName.set(medication.nombreComercial);
+      this.proponerRetirada(medication);
+      this.proponerLote();
     } else {
       this.protocolMedicationMode.set('manual');
       this.protocolMedicationName.set(suggestedName);
@@ -482,13 +547,36 @@ export class GanaderiaExplotacionComponent {
       this.error.set('Con medicamento, selecciona lote, cantidad válida y días de retirada.');
       return;
     }
-    if (medicationId !== null && lotId !== null && quantity !== null && quantity > this.stockOfLot(lotId)) {
-      this.error.set('La cantidad supera el stock disponible del lote.');
+    const enBloque = this.modoSeleccion();
+    if (medicationId !== null && lotId !== null && quantity !== null
+      && (enBloque ? this.totalBloque() : quantity) > this.stockOfLot(lotId)) {
+      this.error.set(enBloque
+        ? `El bloque necesita ${this.totalBloque()} u. (${this.selectedIds().length} × ${quantity}) y el lote tiene ${this.stockOfLot(lotId)}.`
+        : 'La cantidad supera el stock disponible del lote.');
       return;
     }
     const medication = medicationId === null
       ? this.protocolMedicationMode() === 'manual' ? this.protocolMedicationName().trim() : ''
       : this.medications().find(item => item.id === medicationId)?.nombreComercial ?? '';
+    this.error.set('');
+    if (enBloque) {
+      this.service.aplicarProtocoloMasivo(this.farmId(), {
+        animalIds: this.selectedIds(),
+        eventType: this.protocolType(),
+        title,
+        applicationDate: this.protocolDate(),
+        withdrawalDays: withdrawalDays ?? 0,
+        nextCycleDays: this.protocolNextCycleDays() ?? 0,
+        medication: medication || undefined,
+        loteStockId: medicationId === null ? undefined : lotId ?? undefined,
+        cantidadPorAnimal: medicationId === null ? undefined : quantity ?? undefined
+      }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: count => this.protocoloRegistrado(`Protocolo registrado en ${count} animales.`),
+        error: (error: unknown) => this.error.set(
+          httpErrorMessage(error, 'No se pudo registrar el protocolo del bloque ni descontar el stock.'))
+      });
+      return;
+    }
     const protocol: ProtocolEvent = {
       eventType: this.protocolType(),
       title,
@@ -502,29 +590,37 @@ export class GanaderiaExplotacionComponent {
       loteStockId: medicationId === null ? undefined : lotId ?? undefined,
       cantidadUsada: medicationId === null ? undefined : quantity ?? undefined
     };
-    this.error.set('');
     this.livestock.createProtocol(protocol).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.protocolTitle.set('');
-        this.protocolMedicationId.set(null);
-        this.protocolMedicationMode.set('none');
-        this.protocolMedicationName.set('');
-        this.protocolMedicationSuggested.set(false);
-        this.protocolLotId.set(null);
-        this.protocolQuantity.set(null);
-        this.protocolWithdrawalDays.set(null);
-        this.protocolNextCycleDays.set(0);
-        this.protocolAnimalId.set(null);
-        this.protocolAnimalSearch.set('');
-        this.protocolAnimalMatch.set(null);
-        this.medicationSuggestionPending = true;
-        this.applyProtocolMedicationSuggestion();
-        this.toast.set('Protocolo registrado correctamente.');
-        this.refreshAfterMutation();
-      },
+      next: () => this.protocoloRegistrado('Protocolo registrado correctamente.'),
       error: (error: unknown) => this.error.set(
         httpErrorMessage(error, 'No se pudo registrar el protocolo ni descontar el stock.'))
     });
+  }
+
+  private protocoloRegistrado(mensaje: string): void {
+    this.protocolTitle.set('');
+    this.protocolMedicationId.set(null);
+    this.protocolMedicationMode.set('none');
+    this.protocolMedicationName.set('');
+    this.protocolMedicationSuggested.set(false);
+    this.protocolLotId.set(null);
+    this.protocolQuantity.set(null);
+    this.protocolWithdrawalDays.set(null);
+    this.protocolNextCycleDays.set(0);
+    this.protocolAnimalId.set(null);
+    this.protocolAnimalSearch.set('');
+    this.protocolAnimalMatch.set(null);
+    this.aplicarASeleccion.set(false);
+    this.medicationSuggestionPending = true;
+    this.applyProtocolMedicationSuggestion();
+    this.toast.success(mensaje);
+    this.refreshAfterMutation();
+  }
+
+  /** Desde la barra de selección: lleva a los animales marcados al formulario completo (medicamento, lote, retirada). */
+  usarSeleccionEnProtocolo(): void {
+    this.aplicarASeleccion.set(true);
+    this.setTab('protocolos');
   }
 
   applyQuickProtocol(): void {
@@ -542,7 +638,7 @@ export class GanaderiaExplotacionComponent {
       withdrawalDays: 0
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: count => {
-        this.toast.set(`Actuación aplicada a ${count} animales.`);
+        this.toast.success(`Actuación aplicada a ${count} animales.`);
         this.bulkProtocolTitle.set('');
         this.refreshAfterMutation();
       },
@@ -553,6 +649,12 @@ export class GanaderiaExplotacionComponent {
 
   openAddDrawer(): void {
     this.addDrawerOpen.set(true);
+  }
+
+  @HostListener('document:keydown.escape')
+  closeOverlays(): void {
+    if (this.addDrawerOpen()) this.closeAddDrawer();
+    else if (this.selectedAnimal()) this.closeDetail();
   }
 
   closeAddDrawer(): void {
@@ -577,7 +679,7 @@ export class GanaderiaExplotacionComponent {
       cabezas: value.cabezas
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toast.set('Animal o lote registrado correctamente.');
+        this.toast.success('Animal o lote registrado correctamente.');
         this.refreshAfterMutation();
         if (addAnother) {
           this.addForm.reset({
@@ -605,7 +707,7 @@ export class GanaderiaExplotacionComponent {
       subtipo: this.subtypeAction()
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toast.set(`Subtipo aplicado a ${ids.length} animales.`);
+        this.toast.success(`Subtipo aplicado a ${ids.length} animales.`);
         this.refreshAfterMutation();
       },
       error: () => this.error.set('No se pudo aplicar el subtipo.')
@@ -620,7 +722,7 @@ export class GanaderiaExplotacionComponent {
       ubicacion: this.locationAction()
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toast.set(`Ubicación aplicada a ${ids.length} animales.`);
+        this.toast.success(`Ubicación aplicada a ${ids.length} animales.`);
         this.refreshAfterMutation();
       },
       error: () => this.error.set('No se pudo aplicar la ubicación.')
@@ -642,7 +744,7 @@ export class GanaderiaExplotacionComponent {
       fechaFinRetirada: finRetirada
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: count => {
-        this.toast.set(`Estado aplicado a ${count} animales.`);
+        this.toast.success(`Estado aplicado a ${count} animales.`);
         this.bulkFinRetirada.set('');
         this.refreshAfterMutation();
       },
@@ -658,7 +760,7 @@ export class GanaderiaExplotacionComponent {
       ubicacion: this.editUbicacion().trim() || undefined
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toast.set('Clasificación individual actualizada.');
+        this.toast.success('Clasificación individual actualizada.');
         this.refreshAfterMutation();
       },
       error: () => this.error.set('No se pudo actualizar la clasificación.')
@@ -669,7 +771,7 @@ export class GanaderiaExplotacionComponent {
     this.livestock.updateAnimalStatus(animal.id, this.selectedHealthStatus(), this.statusNotes())
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: () => {
-          this.toast.set('Estado sanitario actualizado.');
+          this.toast.success('Estado sanitario actualizado.');
           this.statusNotes.set('');
           this.selectedAnimal.update(current => current
             ? { ...current, estadoSanitario: this.selectedHealthStatus(), healthStatus: this.selectedHealthStatus() }
@@ -684,11 +786,28 @@ export class GanaderiaExplotacionComponent {
     if (protocol.id === undefined) return;
     this.livestock.applyProtocol(protocol.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toast.set('Protocolo marcado como aplicado.');
+        this.toast.success('Protocolo marcado como aplicado.');
         this.refreshAfterMutation();
       },
       error: (error: unknown) => this.error.set(httpErrorMessage(error, 'No se pudo marcar el protocolo como aplicado.'))
     });
+  }
+
+  private isDue(alert: AlertaSistema): boolean {
+    return new Date(alert.fechaProgramada).getTime() <= Date.now();
+  }
+
+  estadoClass(state?: string): string {
+    return state ? ESTADO_CLASSES[state] ?? 'ok' : 'ok';
+  }
+
+  eventTypeLabel(type: string): string {
+    return EVENT_TYPE_LABELS[type] ?? type;
+  }
+
+  /** Quedan dos días o menos: se resalta para que no se pase por alto el fin de la retirada. */
+  retiradaCercana(item: GanaderiaRetirada): boolean {
+    return item.diasRestantes !== undefined && item.diasRestantes !== null && item.diasRestantes <= 2;
   }
 
   estadoLabel(state?: string): string {
@@ -814,6 +933,41 @@ export class GanaderiaExplotacionComponent {
 
   closeDetail(): void {
     this.selectedAnimal.set(null);
+    this.bajaAbierta.set(false);
+    this.bajaError.set('');
+  }
+
+  readonly motivosBaja: { value: MotivoBaja; label: string }[] = [
+    { value: 'MUERTE', label: 'Muerte' },
+    { value: 'VENTA', label: 'Venta' },
+    { value: 'SACRIFICIO', label: 'Sacrificio' },
+    { value: 'TRASLADO', label: 'Traslado a otra explotación' }
+  ];
+  readonly bajaAbierta = signal(false);
+  readonly bajaMotivo = signal<MotivoBaja>('MUERTE');
+  readonly bajaFecha = signal(todayLocal());
+  readonly bajaError = signal('');
+  readonly hoy = todayLocal();
+
+  abrirBaja(): void {
+    this.bajaMotivo.set('MUERTE');
+    this.bajaFecha.set(todayLocal());
+    this.bajaError.set('');
+    this.bajaAbierta.set(true);
+  }
+
+  darDeBaja(animal: GanaderiaAnimal): void {
+    this.bajaError.set('');
+    this.service.darDeBaja(this.farmId(), animal.id, { motivo: this.bajaMotivo(), fecha: this.bajaFecha() })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.toast.success(`Baja registrada: ${animal.earTag}.`);
+          this.closeDetail();
+          this.refreshAfterMutation();
+        },
+        // El mensaje del servidor explica la causa (p. ej. venta durante una retirada) y se queda dentro del panel.
+        error: (error: unknown) => this.bajaError.set(httpErrorMessage(error, 'No se pudo registrar la baja.'))
+      });
   }
 
   retry(): void {
@@ -846,12 +1000,9 @@ export class GanaderiaExplotacionComponent {
         this.loading.set(false);
         const sum = groups.reduce((total, group) => total + group.heads, 0);
         this.farmHeads.set(sum);
-        this.hud.totalHeads.set(sum);
         // Alertas y pendientes son de la explotación y vienen repetidos en cada grupo: no se suman.
         this.farmActiveAlerts.set(groups[0]?.activeAlerts ?? 0);
         this.farmPendingActions.set(groups[0]?.pendingActions ?? 0);
-        this.hud.activeAlerts.set(this.farmActiveAlerts());
-        this.hud.pendingActions.set(this.farmPendingActions());
         const selected = preferredGroupId
           ? groups.find(group => group.groupId === preferredGroupId)
           : undefined;

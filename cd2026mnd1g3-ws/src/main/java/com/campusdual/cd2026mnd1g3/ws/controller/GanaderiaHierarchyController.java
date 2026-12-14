@@ -7,6 +7,7 @@ import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaRetiradaDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmPageDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AltaGanaderiaAnimalRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AnimalDto;
+import com.campusdual.cd2026mnd1g3.api.dto.BajaAnimalRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.ClasificacionGanaderiaRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.OpcionesClasificacionDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaEstadoMasivoRequestDto;
@@ -142,6 +143,16 @@ public class GanaderiaHierarchyController {
             @Valid @RequestBody GanaderiaProtocoloMasivoRequestDto request) {
         return ResponseEntity.ok(service.aplicarProtocoloMasivo(
                 tenantContext.getClinicaId(), farmId, request));
+    }
+
+    @PostMapping("/explotaciones/{farmId}/animales/{animalId}/baja")
+    @PreAuthorize("hasAnyAuthority('ROLE_CLINIC_ADMIN','ROLE_VETERINARIAN','ROLE_FARM_MANAGER')")
+    public ResponseEntity<Void> darDeBaja(
+            @PathVariable Long farmId,
+            @PathVariable Long animalId,
+            @Valid @RequestBody BajaAnimalRequestDto request) {
+        service.darDeBaja(tenantContext.getClinicaId(), farmId, animalId, request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/explotaciones/{farmId}/animales/buscar")

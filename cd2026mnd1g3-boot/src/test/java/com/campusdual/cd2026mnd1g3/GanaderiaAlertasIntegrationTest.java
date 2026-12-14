@@ -42,7 +42,7 @@ class GanaderiaAlertasIntegrationTest {
     void limpiar() {
         alertRepository.deleteAll(alertRepository.findByClinicaIdOrderByFechaProgramadaDesc(CLINICA));
         eventRepository.deleteAll(eventRepository.findByClinica(CLINICA, null));
-        animalRepository.deleteAll(animalRepository.findByClinicaId(CLINICA));
+        animalRepository.deleteAll(animalRepository.findAll().stream().filter(a -> a.getClinicaId().equals(CLINICA)).toList());
         farmRepository.deleteAll(farmRepository.findByClinicaId(CLINICA));
     }
 

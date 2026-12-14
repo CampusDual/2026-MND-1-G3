@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  BajaAnimalRequest,
   GanaderiaAnimalPage,
   GanaderiaFarmPage,
   AltaGanaderiaAnimalRequest,
@@ -127,6 +128,12 @@ export class GanaderiaHierarchyService {
   ): Observable<number> {
     return this.http.post<number>(
       `/api/ganaderia/explotaciones/${farmId}/protocolos/bloque`,
+      request);
+  }
+
+  darDeBaja(farmId: number, animalId: number, request: BajaAnimalRequest): Observable<void> {
+    return this.http.post<void>(
+      `/api/ganaderia/explotaciones/${farmId}/animales/${animalId}/baja`,
       request);
   }
 

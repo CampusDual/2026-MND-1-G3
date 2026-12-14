@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { LucideArrowRight, LucideLogOut, LucideStethoscope, LucideTractor } from '@lucide/angular';
 import { AuthService } from '../core/auth.service';
 
 /**
@@ -8,7 +9,7 @@ import { AuthService } from '../core/auth.service';
 @Component({
   selector: 'app-portal-selector',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, LucideArrowRight, LucideLogOut, LucideStethoscope, LucideTractor],
   templateUrl: './portal-selector.component.html',
   styleUrl: './portal-selector.component.scss'
 })

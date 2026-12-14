@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { A11yModule } from '@angular/cdk/a11y';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { LucidePackage, LucidePlus, LucideX } from '@lucide/angular';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { EMPTY, catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
@@ -9,9 +11,14 @@ import { GanaderiaHierarchyService } from '../core/ganaderia-hierarchy.service';
 import {
   AltaExplotacionRequest,
   GanaderiaFarmSummary,
-  GanaderiaSpecies
+  GanaderiaSpecies,
+  SPECIES_LABELS,
+  speciesLabel
 } from '../core/ganaderia-hierarchy.models';
 import { GanaderiaHudStateService } from '../core/ganaderia-hud-state.service';
+import { AlertService } from '../core/alert.service';
+import { AlertaSistema, LivestockService } from '../core/livestock.service';
+import { ToastService } from '../core/toast.service';
 import { httpErrorMessage } from '../core/http-error-message';
 
 interface FarmErrorPayload {
@@ -23,7 +30,7 @@ interface FarmErrorPayload {
   selector: 'app-ganaderia-directorio',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, A11yModule, LucidePackage, LucidePlus, LucideX],
   templateUrl: './ganaderia-directorio.component.html',
   styleUrl: './ganaderia-directorio.component.scss'
 })
@@ -34,6 +41,9 @@ export class GanaderiaDirectorioComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly hud = inject(GanaderiaHudStateService);
+  private readonly alertService = inject(AlertService);
+  private readonly livestock = inject(LivestockService);
+  private readonly toast = inject(ToastService);
 
   readonly searchControl = this.fb.control('');
   readonly loading = signal(false);
@@ -43,18 +53,31 @@ export class GanaderiaDirectorioComponent {
   readonly size = signal(20);
   readonly totalElements = signal(0);
   readonly totalPages = signal(0);
+  /** Reparto por subtipo de cada explotación: los cuatro mayores y el resto agrupado, con color de la paleta. */
+  readonly cards = computed(() => this.farms().map(farm => {
+    const parts = farm.subtypes.map(subtype => ({ label: subtype.label, percentage: subtype.percentage }));
+    const shown = parts.slice(0, 4);
+    const rest = parts.slice(4).reduce((sum, part) => sum + part.percentage, 0);
+    if (rest > 0) shown.push({ label: 'Otros', percentage: rest });
+    return { farm, segments: shown.map((part, index) => ({ ...part, color: `var(--series-${index + 1})` })) };
+  }));
+  readonly totals = computed(() => this.farms().reduce((sum, farm) => ({
+    heads: sum.heads + farm.totalHeads,
+    alerts: sum.alerts + farm.activeAlerts,
+    pending: sum.pending + farm.pendingActions
+  }), { heads: 0, alerts: 0, pending: 0 }));
   readonly createDrawerOpen = signal(false);
   readonly saving = signal(false);
   readonly createError = signal('');
-  readonly toast = signal('');
-  readonly speciesOptions: { value: GanaderiaSpecies; label: string }[] = [
-    { value: 'VACUNO_LECHE', label: 'Vacuno de leche' },
-    { value: 'VACUNO_CEBO', label: 'Vacuno de cebo' },
-    { value: 'OVINO', label: 'Ovino' },
-    { value: 'CAPRINO', label: 'Caprino' },
-    { value: 'PORCINO', label: 'Porcino' },
-    { value: 'MIXTO', label: 'Mixto' }
-  ];
+  private readonly alerts = signal<AlertaSistema[]>([]);
+  /** Avisos de toda la clínica (sin explotación): stock bajo y caducidad de lotes. */
+  readonly inventoryAlerts = computed(() => this.alerts().filter(alert =>
+    !alert.leida && alert.explotacionId == null
+    && ['STOCK_BAJO', 'LOTE_POR_CADUCAR', 'LOTE_CADUCADO'].includes(alert.tipoAlerta)));
+  readonly speciesOptions = (Object.keys(SPECIES_LABELS) as GanaderiaSpecies[])
+    .filter(value => value !== 'VACUNO_CARNE')
+    .map(value => ({ value, label: SPECIES_LABELS[value] }));
+  readonly speciesLabel = speciesLabel;
   readonly createForm = this.fb.group({
     name: this.fb.control('', [Validators.required, Validators.maxLength(120)]),
     regaCode: this.fb.control('', [Validators.required, Validators.pattern(/^ES\d{10,12}$/)]),
@@ -66,7 +89,9 @@ export class GanaderiaDirectorioComponent {
   });
 
   constructor() {
+    this.alertService.alerts.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(alerts => this.alerts.set(alerts));
     this.hud.activeFarmId.set(null);
+    this.hud.activeFarmName.set('');
     this.hud.selectedIds.set([]);
     const initialSearch = this.route.snapshot.queryParamMap.get('search') ?? '';
     const initialPage = Number(this.route.snapshot.queryParamMap.get('page') ?? '0');
@@ -102,6 +127,13 @@ export class GanaderiaDirectorioComponent {
     });
   }
 
+  markInventoryAlertRead(alert: AlertaSistema): void {
+    this.livestock.markAlertRead(alert.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: updated => this.alertService.setInitialAlerts([updated]),
+      error: () => this.toast.error('No se pudo marcar el aviso como leído.')
+    });
+  }
+
   retry(): void {
     this.load(this.searchControl.value);
   }
@@ -111,6 +143,7 @@ export class GanaderiaDirectorioComponent {
     this.createDrawerOpen.set(true);
   }
 
+  @HostListener('document:keydown.escape')
   closeCreateDrawer(): void {
     if (this.saving()) return;
     this.createDrawerOpen.set(false);
@@ -156,12 +189,12 @@ export class GanaderiaDirectorioComponent {
           ...current.filter(existing => existing.farmId !== farm.farmId)
         ].sort((first, second) => first.name.localeCompare(second.name, 'es'))
           .slice(0, this.size()));
-        this.toast.set('Explotación creada correctamente');
+        this.toast.success('Explotación creada correctamente');
         this.service.findFarms('', 0, this.size()).pipe(
           takeUntilDestroyed(this.destroyRef)
         ).subscribe({
           next: page => this.updateFarmPage(page.content, page.totalElements, page.totalPages),
-          error: () => this.toast.set(
+          error: () => this.toast.error(
             'Explotación creada correctamente. No se pudo actualizar el directorio.'
           )
         });
@@ -209,10 +242,6 @@ export class GanaderiaDirectorioComponent {
     this.farms.set(farms);
     this.totalElements.set(totalElements);
     this.totalPages.set(totalPages);
-    this.hud.visibleFarms.set(totalElements);
-    this.hud.totalHeads.set(farms.reduce((sum, farm) => sum + farm.totalHeads, 0));
-    this.hud.activeAlerts.set(farms.reduce((sum, farm) => sum + farm.activeAlerts, 0));
-    this.hud.pendingActions.set(farms.reduce((sum, farm) => sum + farm.pendingActions, 0));
   }
 
   private createFarmErrorMessage(error: unknown): string {

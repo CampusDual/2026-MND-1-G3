@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface LoteStockRepository extends JpaRepository<LoteStockEntity, Long> {
     List<LoteStockEntity> findByMedicamentoId(Long medicamentoId);
+    java.util.Optional<LoteStockEntity> findByMedicamentoIdAndNumeroLoteIgnoreCase(Long medicamentoId, String numeroLote);
     List<LoteStockEntity> findByMedicamentoClinicaId(Long clinicaId);
 
     /** Lotes que caducan antes de {@code limite} (o ya caducaron) y todavía tienen existencias. */

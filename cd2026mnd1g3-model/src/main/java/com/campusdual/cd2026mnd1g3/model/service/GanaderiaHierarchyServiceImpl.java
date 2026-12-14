@@ -11,7 +11,9 @@ import java.util.HashMap;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaSubtypeDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaFarmPageDto;
 import com.campusdual.cd2026mnd1g3.api.dto.AltaGanaderiaAnimalRequestDto;
+import com.campusdual.cd2026mnd1g3.api.dto.BajaAnimalRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.ClasificacionGanaderiaRequestDto;
+import com.campusdual.cd2026mnd1g3.api.enums.MotivoBaja;
 import com.campusdual.cd2026mnd1g3.api.dto.OpcionesClasificacionDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaEstadoMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
@@ -53,19 +55,22 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
     private final ProtocolEventRepository protocolRepository;
     private final AnimalRepository animalRepository;
     private final ProtocoloCiclicoService protocoloService;
+    private final InventarioService inventarioService;
 
     public GanaderiaHierarchyServiceImpl(FarmRepository farmRepository,
                                          GanaderiaHierarchyRepository hierarchyRepository,
                                          AlertaSistemaRepository alertRepository,
                                          ProtocolEventRepository protocolRepository,
                                          AnimalRepository animalRepository,
-                                         ProtocoloCiclicoService protocoloService) {
+                                         ProtocoloCiclicoService protocoloService,
+                                         InventarioService inventarioService) {
         this.farmRepository = farmRepository;
         this.hierarchyRepository = hierarchyRepository;
         this.alertRepository = alertRepository;
         this.protocolRepository = protocolRepository;
         this.animalRepository = animalRepository;
         this.protocoloService = protocoloService;
+        this.inventarioService = inventarioService;
     }
 
     @Override
@@ -227,6 +232,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         validateFarm(clinicaId, farmId);
         List<ProtocolEventEntity> eventos = protocolRepository.findConRetirada(clinicaId, farmId);
         LocalDate hoy = LocalDate.now();
+        var usos = inventarioService.usosPorProtocolo(eventos.stream().map(ProtocolEventEntity::getId).toList());
         return animalRepository.findEnRetirada(clinicaId, farmId).stream().map(animal -> {
             LocalDate fin = animal.getFechaFinRetirada();
             // El protocolo que la originó: del propio animal o de toda la explotación, con esa misma fecha de fin.
@@ -240,7 +246,9 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
             return new GanaderiaRetiradaDto(animal.getId(), animal.getEarTag(), animal.getName(),
                     animal.getSubtipo(), animal.getUbicacion(),
                     origen == null ? null : origen.getMedication(),
-                    origen == null ? null : origen.getTitle(), inicio, fin,
+                    origen == null ? null : origen.getTitle(),
+                    origen == null || !usos.containsKey(origen.getId()) ? null : usos.get(origen.getId()).numeroLote(),
+                    inicio, fin,
                     fin == null ? null : Math.max(0, ChronoUnit.DAYS.between(hoy, fin)));
         }).toList();
     }
@@ -289,6 +297,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         List<String> ubicaciones = animalRepository.findUbicaciones(clinicaId, farmId);
         for (Long animalId : request.animalIds()) {
             AnimalEntity animal = animalRepository.findById(animalId)
+                    .filter(candidate -> candidate.getFechaBaja() == null)
                     .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
             if (!animal.getClinicaId().equals(clinicaId)
                     || !animal.getFarm().getId().equals(farmId)) {
@@ -375,6 +384,7 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         int updated = 0;
         for (Long animalId : request.animalIds()) {
             AnimalEntity animal = animalRepository.findById(animalId)
+                    .filter(candidate -> candidate.getFechaBaja() == null)
                     .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
             if (!animal.getClinicaId().equals(clinicaId)
                     || !animal.getFarm().getId().equals(farmId)) {
@@ -401,10 +411,41 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
         if (crotal == null || crotal.isBlank()) {
             throw new IllegalArgumentException("El crotal es obligatorio");
         }
-        AnimalEntity animal = animalRepository.findByClinicaIdAndFarmIdAndEarTagIgnoreCase(
+        AnimalEntity animal = animalRepository.findByClinicaIdAndFarmIdAndEarTagIgnoreCaseAndFechaBajaIsNull(
                         clinicaId, farmId, crotal.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", null));
         return toDto(animal);
+    }
+
+    @Override
+    @Transactional
+    public void darDeBaja(Long clinicaId, Long farmId, Long animalId, BajaAnimalRequestDto request) {
+        validateFarmEntity(clinicaId, farmId);
+        if (request == null || request.motivo() == null || request.fecha() == null) {
+            throw new IllegalArgumentException("El motivo y la fecha de la baja son obligatorios");
+        }
+        if (request.fecha().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha de la baja no puede ser futura");
+        }
+        AnimalEntity animal = animalRepository.findById(animalId)
+                .filter(candidate -> candidate.getClinicaId().equals(clinicaId)
+                        && candidate.getFarm().getId().equals(farmId) && candidate.getFechaBaja() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
+        boolean saleAConsumo = request.motivo() == MotivoBaja.VENTA || request.motivo() == MotivoBaja.SACRIFICIO;
+        LocalDate fin = animal.getFechaFinRetirada();
+        if (saleAConsumo && animal.getEstadoSanitario() == EstadoSanitario.EN_RETIRADA_MEDICAMENTO
+                && (fin == null || fin.isAfter(request.fecha()))) {
+            // La retirada existe para esto: un animal medicado no puede ir a consumo antes de que termine.
+            throw new IllegalArgumentException("El animal " + animal.getEarTag() + " está en retirada de medicamento"
+                    + (fin == null ? " sin fecha de fin" : " hasta el " + fin.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                    + ": no puede venderse ni sacrificarse antes.");
+        }
+        // shortcut: la baja es del animal o lote entero; las bajas parciales de un lote no se contemplan, añadirlas si hacen falta.
+        animal.setFechaBaja(request.fecha());
+        animal.setMotivoBaja(request.motivo());
+        animalRepository.save(animal);
+        // Los avisos ya emitidos quedan como historial; los futuros (fin de retirada, próximo ciclo) se retiran.
+        alertRepository.deleteByAnimalIdAndFechaProgramadaAfter(animalId, java.time.LocalDateTime.now());
     }
 
     private void validateFarm(Long clinicaId, Long farmId) {

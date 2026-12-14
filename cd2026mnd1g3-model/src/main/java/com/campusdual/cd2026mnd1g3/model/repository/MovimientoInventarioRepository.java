@@ -16,6 +16,9 @@ public interface MovimientoInventarioRepository extends JpaRepository<Movimiento
 
     List<MovimientoInventarioEntity> findByClinicaIdOrderByFechaHoraDesc(Long clinicaId);
 
+    /** Movimientos que dejó el registro de cada protocolo (qué lote y cuánto se gastó). */
+    List<MovimientoInventarioEntity> findByProtocoloEventoIdIn(java.util.Collection<Long> protocoloEventoIds);
+
     @Query("select m.loteStock.id, coalesce(sum(m.cantidad), 0) from MovimientoInventarioEntity m "
             + "where m.clinicaId = :clinicaId group by m.loteStock.id")
     List<Object[]> stockByLote(@Param("clinicaId") Long clinicaId);

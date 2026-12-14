@@ -34,6 +34,9 @@ public interface GanaderiaHierarchyService {
     int aplicarProtocoloMasivo(Long clinicaId, Long farmId,
                                GanaderiaProtocoloMasivoRequestDto request);
     AnimalDto findByCrotal(Long clinicaId, Long farmId, String crotal);
+    /** Da de baja un animal o lote. Venta y sacrificio se rechazan mientras siga en retirada de medicamento. */
+    void darDeBaja(Long clinicaId, Long farmId, Long animalId,
+                   com.campusdual.cd2026mnd1g3.api.dto.BajaAnimalRequestDto request);
     /** Animales de la explotación en retirada, con medicamento y fecha de fin, para el libro de tratamientos. */
     List<GanaderiaRetiradaDto> findRetiradas(Long clinicaId, Long farmId);
 }

@@ -1,27 +1,33 @@
-<main class="portal-page">
+<main class="vetora-page portal-page">
   <section class="portal-content">
     <header class="portal-header">
-      <span class="eyebrow">VETCONTROL · B2B</span>
-      <h1>Selecciona tu entorno de trabajo</h1>
-      <p>Accede al espacio de gestión que necesitas utilizar.</p>
-      <button class="logout-button" type="button" (click)="logout()">Cerrar sesión</button>
+      <div class="portal-brand">
+        <img class="brand-mark" src="brand/vetora-mark.png" width="327" height="249" alt="" decoding="async">
+        <strong>Vetora</strong>
+      </div>
+      <h1>Elige tu espacio de trabajo</h1>
+      <p>Entra en el módulo que necesitas usar hoy.</p>
+      <button class="logout-button" type="button" (click)="logout()">
+        <svg lucideLogOut aria-hidden="true" [strokeWidth]="1.75"></svg>
+        Cerrar sesión
+      </button>
     </header>
 
-    <section class="portal-cards" aria-label="Portales disponibles">
+    <section class="portal-cards" aria-label="Módulos disponibles">
       <article class="portal-card">
-        <div class="portal-icon" aria-hidden="true">🐄</div>
-        <span class="card-tag">B2B EXPLOTACIONES</span>
-        <h2>Centro de Control Ganadero</h2>
-        <p>Gestión de explotaciones, censo de animales y crotales, protocolos cíclicos, inventario sanitario y alertas internas en tiempo real.</p>
-        <a class="portal-button" routerLink="/ganaderia">Entrar en Ganadería <span aria-hidden="true">→</span></a>
+        <div class="portal-icon" aria-hidden="true"><svg lucideTractor [strokeWidth]="1.75"></svg></div>
+        <span class="card-tag">CONTROL GANADERO</span>
+        <h2>Explotaciones ganaderas</h2>
+        <p>Censo de animales y crotales, protocolos cíclicos, retiradas de medicamento, inventario sanitario y alertas internas en tiempo real.</p>
+        <a class="portal-button" routerLink="/ganaderia">Entrar en ganadería <svg lucideArrowRight aria-hidden="true" [strokeWidth]="1.75"></svg></a>
       </article>
 
       <article class="portal-card">
-        <div class="portal-icon" aria-hidden="true">🩺</div>
-        <span class="card-tag">VETCONTROL · CLÍNICAS</span>
-        <h2>Clínicas Veterinarias y Consultas</h2>
-        <p>Gestión de consultas diarias, pacientes de clínica, calendario de citas, historial clínico y automatización de recetas (RD 666/2023).</p>
-        <a class="portal-button" routerLink="/clinica">Entrar en Clínicas <span aria-hidden="true">→</span></a>
+        <div class="portal-icon" aria-hidden="true"><svg lucideStethoscope [strokeWidth]="1.75"></svg></div>
+        <span class="card-tag">CLÍNICA VETERINARIA</span>
+        <h2>Clínica y consultas</h2>
+        <p>Consultas diarias, pacientes, agenda de citas, historial clínico y automatización de recetas (RD 666/2023).</p>
+        <a class="portal-button" routerLink="/clinica">Entrar en clínica <svg lucideArrowRight aria-hidden="true" [strokeWidth]="1.75"></svg></a>
       </article>
     </section>
   </section>

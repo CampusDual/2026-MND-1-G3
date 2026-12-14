@@ -15,7 +15,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
     @Query("""
             select a.farm.id, coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
             group by a.farm.id
             """)
     List<Object[]> headsByFarm(@Param("clinicaId") Long clinicaId);
@@ -24,7 +25,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
             select coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar'),
                    coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
               and a.farm.id = :farmId
             group by coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar')
             order by coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar') asc
@@ -37,7 +39,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
             select a.farm.id, coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar'),
                    coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
               and a.farm.id in :farmIds
             group by a.farm.id, coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar')
             order by coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar') asc
@@ -49,7 +52,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
             select coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación'),
                    coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
               and a.farm.id = :farmId
             group by coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación')
             order by coalesce(nullif(trim(a.ubicacion), ''), 'Sin ubicación') asc
@@ -61,7 +65,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
             select a.estadoSanitario,
                    coalesce(sum(a.cantidadCabezas), 0)
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
               and a.farm.id = :farmId
             group by a.estadoSanitario
             """)
@@ -71,7 +76,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
     @Query("""
             select a
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
               and a.farm.id = :farmId
               and (:type <> 'SUBTIPO'
                    or coalesce(nullif(trim(a.subtipo), ''), 'Sin clasificar') = :groupId)
@@ -93,7 +99,8 @@ public interface GanaderiaHierarchyRepository extends JpaRepository<AnimalEntity
     @Query("""
             select a
             from AnimalEntity a
-            where a.clinicaId = :clinicaId
+            where a.fechaBaja is null
+              and a.clinicaId = :clinicaId
               and a.farm.id = :farmId
               and a.estadoSanitario = :state
               and (:search is null

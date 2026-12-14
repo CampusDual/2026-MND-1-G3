@@ -80,7 +80,7 @@ public class GanaderiaFieldOperationServiceImpl implements GanaderiaFieldOperati
         }
         if (request.animalId() != null) {
             boolean animalValid = animalRepository.findById(request.animalId())
-                    .filter(animal -> animal.getClinicaId().equals(clinicaId))
+                    .filter(animal -> animal.getClinicaId().equals(clinicaId) && animal.getFechaBaja() == null)
                     .filter(animal -> animal.getFarm().getId().equals(request.farmId()))
                     .isPresent();
             if (!animalValid) {

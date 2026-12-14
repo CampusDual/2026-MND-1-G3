@@ -1,0 +1,310 @@
+<div class="page wide">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">CONTROL GANADERO</span>
+      <h1>Inventario de medicamentos</h1>
+      <p>Medicamentos y lotes de uso en las explotaciones. Es independiente del inventario de la clínica.</p>
+    </div>
+    @if (canEdit()) {
+      <div class="head-actions">
+        <button class="secondary-action" type="button" (click)="openEntrada(null)" [disabled]="medicamentos().length === 0">Dar entrada</button>
+        <button class="primary-action" type="button" (click)="openMedicamento(null)">
+          <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg>
+          Nuevo medicamento
+        </button>
+      </div>
+    }
+  </header>
+
+  @if (loading()) {
+    <section class="skeleton" aria-label="Cargando el inventario"><div></div><div></div><div></div></section>
+  } @else if (error()) {
+    <section class="message error" role="alert">
+      <strong>{{ error() }}</strong>
+      <button type="button" (click)="load()">Reintentar</button>
+    </section>
+  } @else if (medicamentos().length === 0) {
+    <section class="message empty">
+      <div>
+        <strong>Todavía no hay medicamentos de uso ganadero.</strong>
+        <span>@if (canEdit()) { Da de alta el primero y registra la entrada de sus lotes para empezar a controlar existencias y caducidades. } @else { Pide a la clínica que los dé de alta. }</span>
+      </div>
+      @if (canEdit()) {
+        <button class="primary-action" type="button" (click)="openMedicamento(null)">
+          <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg>
+          Nuevo medicamento
+        </button>
+      }
+    </section>
+  } @else {
+    <dl class="kpis" aria-label="Resumen del inventario">
+      <div><dt>{{ medicamentos().length === 1 ? 'Medicamento' : 'Medicamentos' }}</dt><dd>{{ medicamentos().length }}</dd></div>
+      <div [class.warn]="resumen().bajos > 0"><dt>Bajo el mínimo</dt><dd>{{ resumen().bajos }}</dd></div>
+      <div [class.warn]="resumen().porCaducar > 0"><dt>{{ resumen().porCaducar === 1 ? 'Lote por caducar' : 'Lotes por caducar' }}</dt><dd>{{ resumen().porCaducar }}</dd></div>
+      <div [class.danger]="resumen().caducados > 0"><dt>{{ resumen().caducados === 1 ? 'Lote caducado con existencias' : 'Lotes caducados con existencias' }}</dt><dd>{{ resumen().caducados }}</dd></div>
+    </dl>
+
+    <div class="toolbar">
+      <label class="search">Buscar por nombre o principio activo
+        <input type="search" [formControl]="busqueda" placeholder="Ej. amoxicilina">
+      </label>
+      <div class="segmented" role="group" aria-label="Filtrar medicamentos">
+        <button type="button" [class.active]="filtro() === 'todos'" [attr.aria-pressed]="filtro() === 'todos'" (click)="setFiltro('todos')">Todos</button>
+        <button type="button" [class.active]="filtro() === 'bajo'" [attr.aria-pressed]="filtro() === 'bajo'" (click)="setFiltro('bajo')">Bajo el mínimo</button>
+        <button type="button" [class.active]="filtro() === 'caducidad'" [attr.aria-pressed]="filtro() === 'caducidad'" (click)="setFiltro('caducidad')">Caducidad próxima</button>
+      </div>
+    </div>
+
+    <section class="panel">
+      @if (visibles().length === 0) {
+        <p class="empty-note">Ningún medicamento coincide con el filtro.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Medicamento</th>
+                <th scope="col">Especie</th>
+                <th scope="col">Cat.</th>
+                <th scope="col">Retirada</th>
+                <th scope="col">Disponible</th>
+                <th scope="col">Próxima caducidad</th>
+                @if (canEdit()) { <th scope="col"><span class="sr-only">Acciones</span></th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (fila of visibles(); track fila.medicamento.id) {
+                <tr tabindex="0" (click)="openDetalle(fila.medicamento.id)" (keydown.enter)="openDetalle(fila.medicamento.id)">
+                  <td>
+                    <strong>{{ fila.medicamento.nombreComercial }}</strong>
+                    <span class="sub">{{ fila.medicamento.principioActivo }}</span>
+                  </td>
+                  <td>{{ especie(fila.medicamento.especieDestino) }}</td>
+                  <td>{{ fila.medicamento.categoriaPran }}</td>
+                  <td>{{ fila.medicamento.diasRetiradaDefecto }} {{ fila.medicamento.diasRetiradaDefecto === 1 ? 'día' : 'días' }}</td>
+                  <td>
+                    <strong>{{ fila.disponible | number:'1.0-2' }}</strong>
+                    @if (fila.bajo) { <span class="chip warn">Bajo el mínimo</span> }
+                    @if (fila.caducadas > 0) { <span class="chip danger">{{ fila.caducadas | number:'1.0-2' }} caducadas</span> }
+                  </td>
+                  <td>
+                    @if (fila.proximo; as lote) {
+                      {{ lote.fechaCaducidad | date:'dd/MM/yyyy' }}
+                      <span class="sub" [class.late]="lote.dias < 0" [class.soon]="lote.dias >= 0 && lote.dias <= 30">{{ lote.cuando }}</span>
+                    } @else {
+                      <span class="sub">Sin existencias</span>
+                    }
+                  </td>
+                  @if (canEdit()) {
+                    <td class="actions-cell">
+                      <button type="button" class="small-action" (click)="$event.stopPropagation(); openEntrada(fila.medicamento.id)">Dar entrada</button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>
+
+@if (panel(); as p) {
+  <div class="scrim" (click)="close()"></div>
+      @if (p.kind === 'detalle') {
+        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="inv-title" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+        @if (detalle(); as fila) {
+          <header>
+            <div>
+              <span class="eyebrow">MEDICAMENTO</span>
+              <h2 id="inv-title">{{ fila.medicamento.nombreComercial }}</h2>
+              <span class="sub">{{ fila.medicamento.principioActivo }}</span>
+            </div>
+            <button class="close-button" type="button" aria-label="Cerrar" (click)="close()" cdkFocusInitial>
+              <svg lucideX aria-hidden="true" [strokeWidth]="1.75"></svg>
+            </button>
+          </header>
+          <dl class="facts">
+            <div><dt>Especie</dt><dd>{{ especie(fila.medicamento.especieDestino) }}</dd></div>
+            <div><dt>Categoría PRAN</dt><dd>{{ fila.medicamento.categoriaPran }}</dd></div>
+            <div><dt>Retirada por defecto</dt><dd>{{ fila.medicamento.diasRetiradaDefecto }} {{ fila.medicamento.diasRetiradaDefecto === 1 ? 'día' : 'días' }}</dd></div>
+            <div><dt>Mínimo para avisar</dt><dd>{{ fila.medicamento.stockMinimoAlerta | number:'1.0-2' }}</dd></div>
+            <div><dt>Disponible</dt><dd>{{ fila.disponible | number:'1.0-2' }}</dd></div>
+            <div><dt>Caducadas</dt><dd [class.late]="fila.caducadas > 0">{{ fila.caducadas | number:'1.0-2' }}</dd></div>
+          </dl>
+          @if (canEdit()) {
+            <div class="drawer-actions">
+              <button class="secondary-action" type="button" (click)="openMedicamento(fila.medicamento.id)">
+                <svg lucidePencil aria-hidden="true" [strokeWidth]="1.75"></svg> Editar datos
+              </button>
+              <button class="primary-action" type="button" (click)="openEntrada(fila.medicamento.id)">
+                <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg> Dar entrada
+              </button>
+            </div>
+          }
+
+          <h3>Lotes</h3>
+          @if (fila.lotes.length === 0) {
+            <p class="empty-note">Sin lotes: da entrada a las primeras unidades.</p>
+          } @else {
+            <ul class="lotes">
+              @for (lote of fila.lotes; track lote.id) {
+                <li [class.late]="lote.dias < 0 && lote.stockActual > 0">
+                  <div>
+                    <strong>{{ lote.numeroLote }}</strong>
+                    <span class="sub">Caduca el {{ lote.fechaCaducidad | date:'dd/MM/yyyy' }} · {{ lote.cuando }}@if (lote.proveedor) { · {{ lote.proveedor }} }</span>
+                  </div>
+                  <strong class="qty">{{ lote.stockActual | number:'1.0-2' }}</strong>
+                  @if (canEdit() && lote.dias < 0 && lote.stockActual > 0) {
+                    @if (bajaPendiente() === lote.id) {
+                      <span class="baja-confirm">
+                        <button type="button" class="small-action danger" [disabled]="saving()" (click)="confirmarBaja(lote)">Confirmar baja</button>
+                        <button type="button" class="small-action" (click)="bajaPendiente.set(null)">Cancelar</button>
+                      </span>
+                    } @else {
+                      <button type="button" class="small-action danger" (click)="bajaPendiente.set(lote.id)">Dar de baja</button>
+                    }
+                  }
+                </li>
+              }
+            </ul>
+          }
+          @if (formError()) { <p class="form-error" role="alert">{{ formError() }}</p> }
+
+          <h3>Últimos movimientos</h3>
+          @if (historial().length === 0) {
+            <p class="empty-note">Todavía no hay movimientos.</p>
+          } @else {
+            <ul class="movs">
+              @for (mov of historial(); track mov.id) {
+                <li>
+                  <span>{{ mov.fechaHora | date:'dd/MM/yyyy HH:mm' }}</span>
+                  <span>{{ tipoMovimiento(mov.tipoMovimiento) }}</span>
+                  <strong [class.out]="mov.cantidad < 0">{{ mov.cantidad > 0 ? '+' : '' }}{{ mov.cantidad | number:'1.0-2' }}</strong>
+                  @if (mov.explotacionNombre) {
+                    <small class="dest">
+                      <a [routerLink]="['/ganaderia/explotaciones', mov.explotacionId]" [queryParams]="{ tab: 'protocolos' }">{{ mov.explotacionNombre }}</a>
+                      @if (mov.animalCrotal) { · {{ mov.animalCrotal }} }
+                      @if (mov.protocoloTitulo) { · {{ mov.protocoloTitulo }} }
+                    </small>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        }
+        </aside>
+      }
+      @if (p.kind === 'medicamento') {
+        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="inv-title" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+        <header>
+          <div>
+            <span class="eyebrow">{{ p.id === null ? 'NUEVA ALTA' : 'EDITAR' }}</span>
+            <h2 id="inv-title">{{ p.id === null ? 'Nuevo medicamento' : 'Editar medicamento' }}</h2>
+          </div>
+          <button class="close-button" type="button" aria-label="Cerrar" (click)="close()">
+            <svg lucideX aria-hidden="true" [strokeWidth]="1.75"></svg>
+          </button>
+        </header>
+        <form [formGroup]="medicamentoForm" (ngSubmit)="saveMedicamento()">
+          <label>Nombre comercial
+            <input formControlName="nombreComercial" cdkFocusInitial maxlength="150" placeholder="Ej. Amoxivet 15%">
+          </label>
+          @if (medicamentoForm.controls.nombreComercial.touched && medicamentoForm.controls.nombreComercial.invalid) {
+            <small class="field-error">El nombre es obligatorio.</small>
+          }
+          <label>Principio activo
+            <input formControlName="principioActivo" maxlength="150" placeholder="Ej. Amoxicilina">
+          </label>
+          @if (medicamentoForm.controls.principioActivo.touched && medicamentoForm.controls.principioActivo.invalid) {
+            <small class="field-error">El principio activo es obligatorio.</small>
+          }
+          <div class="two">
+            <label>Especie de destino
+              <select formControlName="especieDestino">
+                @for (e of especies; track e.value) { <option [value]="e.value">{{ e.label }}</option> }
+                @if (!esEspecieConocida(medicamentoForm.controls.especieDestino.value)) {
+                  <option [value]="medicamentoForm.controls.especieDestino.value">{{ medicamentoForm.controls.especieDestino.value }}</option>
+                }
+              </select>
+            </label>
+            <label>Categoría PRAN
+              <select formControlName="categoriaPran">
+                @for (c of categorias; track c.value) { <option [value]="c.value">{{ c.label }}</option> }
+              </select>
+            </label>
+          </div>
+          <div class="two">
+            <label>Días de retirada
+              <input formControlName="diasRetiradaDefecto" type="number" min="0" max="365" step="1" inputmode="numeric">
+            </label>
+            <label>Avisar por debajo de
+              <input formControlName="stockMinimoAlerta" type="number" min="0" step="any" inputmode="decimal">
+            </label>
+          </div>
+          @if (medicamentoForm.controls.diasRetiradaDefecto.invalid || medicamentoForm.controls.stockMinimoAlerta.invalid) {
+            <small class="field-error">Los días de retirada van de 0 a 365 y el mínimo no puede ser negativo.</small>
+          }
+          <p class="hint">Los días de retirada se proponen al crear un protocolo; el mínimo genera un aviso cuando las existencias bajan de esa cantidad.</p>
+          @if (formError()) { <p class="form-error" role="alert">{{ formError() }}</p> }
+          <footer class="drawer-actions">
+            <button type="button" class="secondary-action" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
+            <button class="primary-action" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+          </footer>
+        </form>
+        </aside>
+      }
+      @if (p.kind === 'entrada') {
+        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="inv-title" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+        <header>
+          <div>
+            <span class="eyebrow">ENTRADA DE STOCK</span>
+            <h2 id="inv-title">Dar entrada</h2>
+          </div>
+          <button class="close-button" type="button" aria-label="Cerrar" (click)="close()">
+            <svg lucideX aria-hidden="true" [strokeWidth]="1.75"></svg>
+          </button>
+        </header>
+        <form [formGroup]="entradaForm" (ngSubmit)="saveEntrada()">
+          <label>Medicamento
+            <select formControlName="medicamentoId" [attr.cdkFocusInitial]="p.medicamentoId === null ? '' : null">
+              <option [ngValue]="null" disabled>Selecciona un medicamento</option>
+              @for (m of medicamentos(); track m.id) { <option [ngValue]="m.id">{{ m.nombreComercial }}</option> }
+            </select>
+          </label>
+          @if (entradaForm.controls.medicamentoId.touched && entradaForm.controls.medicamentoId.invalid) {
+            <small class="field-error">Elige el medicamento.</small>
+          }
+          <label>Número de lote
+            <input formControlName="numeroLote" maxlength="80" placeholder="Tal como figura en el envase" [attr.cdkFocusInitial]="p.medicamentoId !== null ? '' : null" autocomplete="off">
+          </label>
+          @if (entradaForm.controls.numeroLote.touched && entradaForm.controls.numeroLote.invalid) {
+            <small class="field-error">El número de lote es obligatorio.</small>
+          }
+          @if (loteExistente(); as existente) {
+            <p class="hint">Este lote ya existe y caduca el {{ existente.fechaCaducidad | date:'dd/MM/yyyy' }}: las unidades se sumarán a él.</p>
+          }
+          <div class="two">
+            <label>Fecha de caducidad
+              <input formControlName="fechaCaducidad" type="date" [min]="hoy">
+            </label>
+            <label>Cantidad (unidades)
+              <input formControlName="cantidad" type="number" min="0" step="any" inputmode="decimal">
+            </label>
+          </div>
+          @if ((entradaForm.controls.fechaCaducidad.touched && entradaForm.controls.fechaCaducidad.invalid) || (entradaForm.controls.cantidad.touched && entradaForm.controls.cantidad.invalid)) {
+            <small class="field-error">Indica la fecha de caducidad y una cantidad mayor que cero.</small>
+          }
+          <label>Proveedor <span class="optional">(opcional)</span>
+            <input formControlName="proveedor" maxlength="150" placeholder="Distribuidor o farmacia">
+          </label>
+          @if (formError()) { <p class="form-error" role="alert">{{ formError() }}</p> }
+          <footer class="drawer-actions">
+            <button type="button" class="secondary-action" [disabled]="saving()" (click)="cancelar()">Cancelar</button>
+            <button class="primary-action" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Registrar entrada' }}</button>
+          </footer>
+        </form>
+        </aside>
+      }
+}

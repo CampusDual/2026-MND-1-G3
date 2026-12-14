@@ -14,5 +14,9 @@ public record MovimientoInventarioDto(
         Long veterinarioId,
         Long animalId,
         Long explotacionId,
-        Long protocoloEventoId
+        Long protocoloEventoId,
+        /** Nombre de la explotación, crotal del animal y título del protocolo a los que se destinó el movimiento. */
+        String explotacionNombre,
+        String animalCrotal,
+        String protocoloTitulo
 ) {}

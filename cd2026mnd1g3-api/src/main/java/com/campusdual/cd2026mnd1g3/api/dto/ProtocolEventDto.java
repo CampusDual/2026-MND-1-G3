@@ -21,6 +21,7 @@ public class ProtocolEventDto {
     private Integer nextCycleDays;
     private Long loteStockId;
     private Double cantidadUsada;
+    private String loteNumero;
 
     public ProtocolEventDto() {
     }
@@ -64,4 +65,6 @@ public class ProtocolEventDto {
     public void setLoteStockId(Long loteStockId) { this.loteStockId = loteStockId; }
     public Double getCantidadUsada() { return cantidadUsada; }
     public void setCantidadUsada(Double cantidadUsada) { this.cantidadUsada = cantidadUsada; }
+    public String getLoteNumero() { return loteNumero; }
+    public void setLoteNumero(String loteNumero) { this.loteNumero = loteNumero; }
 }

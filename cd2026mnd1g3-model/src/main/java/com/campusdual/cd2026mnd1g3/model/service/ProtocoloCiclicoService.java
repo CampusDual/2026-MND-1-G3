@@ -84,6 +84,11 @@ public class ProtocoloCiclicoService {
         }
         validate(request.eventType(), request.title(), request.applicationDate(), request.withdrawalDays(),
                 request.withdrawalEndDate(), request.nextCycleDays(), request.medication());
+        boolean conStock = request.loteStockId() != null || request.cantidadPorAnimal() != null;
+        if (conStock && (request.loteStockId() == null || request.cantidadPorAnimal() == null
+                || request.cantidadPorAnimal() <= 0)) {
+            throw new IllegalArgumentException("Para descontar stock indica el lote y una cantidad por animal mayor que 0");
+        }
         FarmEntity farm = farmDeClinica(clinicaId, farmId);
         List<AnimalEntity> animales = new LinkedHashSet<>(request.animalIds()).stream()
                 .map(id -> animalDeExplotacion(farm, id)).toList();
@@ -93,6 +98,13 @@ public class ProtocoloCiclicoService {
             ultimo = crearEvento(farm, animal, request.eventType(), request.title(), request.medication(),
                     request.applicationDate(), request.withdrawalDays(), request.withdrawalEndDate(),
                     request.nextCycleDays(), null);
+            if (conStock) {
+                // Una salida por animal, ligada a su propio protocolo: cada uno conserva su lote en el libro.
+                // Si el lote no alcanza para todos, la excepción deshace el bloque entero (nada a medias).
+                // shortcut: la cantidad es por registro; en un lote de cabezas no se multiplica por sus cabezas.
+                inventarioService.registrarSalida(clinicaId, request.loteStockId(), request.cantidadPorAnimal(),
+                        TipoMovimiento.SALIDA_GANADERIA, null, animal.getId(), farm.getId(), ultimo.getId());
+            }
         }
         boolean uno = animales.size() == 1;
         publicarRegistro(clinicaId, farm, ultimo, uno ? animales.get(0).getId() : null,
@@ -122,7 +134,18 @@ public class ProtocoloCiclicoService {
 
     @Transactional(readOnly = true)
     public List<ProtocolEventDto> findByClinica(Long clinicaId, Long farmId) {
-        return eventRepository.findByClinica(clinicaId, farmId).stream().map(this::toDto).toList();
+        List<ProtocolEventEntity> eventos = eventRepository.findByClinica(clinicaId, farmId);
+        var usos = inventarioService.usosPorProtocolo(eventos.stream().map(ProtocolEventEntity::getId).toList());
+        return eventos.stream().map(evento -> {
+            ProtocolEventDto dto = toDto(evento);
+            var uso = usos.get(evento.getId());
+            if (uso != null) {
+                dto.setLoteStockId(uso.loteStockId());
+                dto.setLoteNumero(uso.numeroLote());
+                dto.setCantidadUsada(uso.cantidad());
+            }
+            return dto;
+        }).toList();
     }
 
     public void actualizarEstadoSanitario(Long clinicaId, Long animalId, EstadoSanitario nuevoEstado,
@@ -131,7 +154,8 @@ public class ProtocoloCiclicoService {
             throw new IllegalArgumentException("El animal y el estado sanitario son obligatorios");
         }
         AnimalEntity animal = animalRepository.findById(animalId)
-                .filter(candidate -> candidate.getFarm().getClinicaId().equals(clinicaId))
+                .filter(candidate -> candidate.getFarm().getClinicaId().equals(clinicaId)
+                        && candidate.getFechaBaja() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
         if (notas != null) {
             animal.setNotas(notas.isBlank() ? null : notas.trim());
@@ -173,7 +197,9 @@ public class ProtocoloCiclicoService {
 
     public void ejecutarRevisionDiaria() {
         LocalDate today = LocalDate.now();
-        eventRepository.findByApplicationDateAndStatus(today, EventStatus.PROGRAMADO)
+        eventRepository.findByApplicationDateAndStatus(today, EventStatus.PROGRAMADO).stream()
+                // Un animal dado de baja ya no necesita recordatorios.
+                .filter(event -> event.getAnimal() == null || event.getAnimal().getFechaBaja() == null)
                 .forEach(event -> eventPublisher.publishEvent(new ProtocoloRegistradoEvent(
                         event.getId(), event.getFarm().getClinicaId(), event.getFarm().getId(),
                         event.getAnimal() == null ? null : event.getAnimal().getId(),
@@ -181,7 +207,7 @@ public class ProtocoloCiclicoService {
         // Los que ya pasaron sin marcarse como aplicados quedan vencidos (siguen contando como pendientes).
         eventRepository.findByApplicationDateBeforeAndStatus(today, EventStatus.PROGRAMADO)
                 .forEach(event -> event.setStatus(EventStatus.VENCIDO));
-        animalRepository.findByFechaFinRetiradaLessThanEqual(today).forEach(animal -> {
+        animalRepository.findByFechaFinRetiradaLessThanEqualAndFechaBajaIsNull(today).forEach(animal -> {
             boolean liberar = animal.getEstadoSanitario() == EstadoSanitario.EN_RETIRADA_MEDICAMENTO;
             animal.setFechaFinRetirada(null);
             if (liberar) {
@@ -231,7 +257,7 @@ public class ProtocoloCiclicoService {
         }
         List<AnimalEntity> animales = event.getAnimal() != null
                 ? List.of(event.getAnimal())
-                : animalRepository.findByFarmId(event.getFarm().getId());
+                : animalRepository.findByFarmIdAndFechaBajaIsNull(event.getFarm().getId());
         for (AnimalEntity animal : animales) {
             // Nunca se acorta una retirada vigente: manda el fin más lejano.
             if (animal.getFechaFinRetirada() == null || fin.isAfter(animal.getFechaFinRetirada())) {
@@ -277,7 +303,7 @@ public class ProtocoloCiclicoService {
 
     private AnimalEntity animalDeExplotacion(FarmEntity farm, Long animalId) {
         return animalRepository.findById(animalId)
-                .filter(animal -> animal.getFarm().getId().equals(farm.getId()))
+                .filter(animal -> animal.getFarm().getId().equals(farm.getId()) && animal.getFechaBaja() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
     }
 

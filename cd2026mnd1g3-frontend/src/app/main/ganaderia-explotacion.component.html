@@ -1,35 +1,33 @@
-<main class="farm-page">
-  <nav class="breadcrumbs">
-    <a routerLink="/ganaderia/directorio">Directorio de Explotaciones</a>
-    <span>/</span>
-    @if (farmName() && farmHeads() !== null) {
-      <strong>{{ farmName() }} ({{ farmHeads() }} cabezas)</strong>
-    }
-  </nav>
-
-  <header class="farm-header">
+<div class="page wide">
+  <header class="page-head">
     <div>
-      <span class="eyebrow">ESPACIO AISLADO</span>
+      <span class="eyebrow">EXPLOTACIÓN</span>
       @if (farmName()) {
         <h1>{{ farmName() }}</h1>
-        <small class="farm-kpis">{{ farmActiveAlerts() }} {{ farmActiveAlerts() === 1 ? 'alerta activa' : 'alertas activas' }} · {{ farmPendingActions() }} {{ farmPendingActions() === 1 ? 'actuación pendiente' : 'actuaciones pendientes' }}</small>
+        @if (farmMeta()) { <p>{{ farmMeta() }}</p> }
       }
     </div>
     @if (tab() === 'animales') {
-      <div class="mode-switch">
-        <button type="button" [class.active]="groupType() === 'SUBTIPO'" (click)="setGroupType('SUBTIPO')">Por subtipo</button>
-        <button type="button" [class.active]="groupType() === 'UBICACION'" (click)="setGroupType('UBICACION')">Por ubicación</button>
-        <button type="button" [class.active]="groupType() === 'ESTADO_SANITARIO'" (click)="setGroupType('ESTADO_SANITARIO')">Por estado</button>
-        <button type="button" class="primary-action" (click)="openAddDrawer()">+ Añadir animal / lote</button>
-      </div>
+      <button type="button" class="primary-action" (click)="openAddDrawer()">
+        <svg lucidePlus aria-hidden="true" [strokeWidth]="1.75"></svg>
+        Añadir animal / lote
+      </button>
     }
   </header>
 
-  <nav class="farm-tabs" aria-label="Secciones de explotación">
-    <button type="button" [class.active]="tab() === 'animales'" (click)="setTab('animales')">Animales</button>
-    <button type="button" [class.active]="tab() === 'protocolos'" (click)="setTab('protocolos')">Protocolos</button>
-    <button type="button" [class.active]="tab() === 'retiradas'" (click)="setTab('retiradas')">Retiradas</button>
-    <button type="button" [class.active]="tab() === 'alertas'" (click)="setTab('alertas')">Alertas</button>
+  @if (farmName() && farmHeads() !== null) {
+    <dl class="kpis" aria-label="Resumen de la explotación">
+      <div><dt>{{ farmHeads() === 1 ? 'Cabeza' : 'Cabezas' }}</dt><dd>{{ farmHeads() }}</dd></div>
+      <div [class.warn]="farmActiveAlerts() > 0"><dt>{{ farmActiveAlerts() === 1 ? 'Alerta activa' : 'Alertas activas' }}</dt><dd>{{ farmActiveAlerts() }}</dd></div>
+      <div [class.warn]="farmPendingActions() > 0"><dt>{{ farmPendingActions() === 1 ? 'Actuación pendiente' : 'Actuaciones pendientes' }}</dt><dd>{{ farmPendingActions() }}</dd></div>
+    </dl>
+  }
+
+  <nav class="tabs" aria-label="Secciones de la explotación">
+    <button type="button" [class.active]="tab() === 'animales'" [attr.aria-current]="tab() === 'animales' ? 'page' : null" (click)="setTab('animales')">Animales</button>
+    <button type="button" [class.active]="tab() === 'protocolos'" [attr.aria-current]="tab() === 'protocolos' ? 'page' : null" (click)="setTab('protocolos')">Protocolos</button>
+    <button type="button" [class.active]="tab() === 'retiradas'" [attr.aria-current]="tab() === 'retiradas' ? 'page' : null" (click)="setTab('retiradas')">Retiradas</button>
+    <button type="button" [class.active]="tab() === 'alertas'" [attr.aria-current]="tab() === 'alertas' ? 'page' : null" (click)="setTab('alertas')">Alertas@if (activeFarmAlerts().length > 0) { <span class="tab-count" [attr.aria-label]="activeFarmAlerts().length + ' activas'">{{ activeFarmAlerts().length }}</span> }</button>
   </nav>
 
   @if (error()) {
@@ -43,11 +41,20 @@
   @if (loading() && groups().length === 0) {
     <section class="skeleton"><div></div><div></div><div></div></section>
   } @else {
+    <div class="group-toolbar" role="group" aria-label="Agrupar el rebaño">
+      <span>Agrupar por</span>
+      <div class="segmented">
+        <button type="button" [class.active]="groupType() === 'SUBTIPO'" [attr.aria-pressed]="groupType() === 'SUBTIPO'" (click)="setGroupType('SUBTIPO')">Subtipo</button>
+        <button type="button" [class.active]="groupType() === 'UBICACION'" [attr.aria-pressed]="groupType() === 'UBICACION'" (click)="setGroupType('UBICACION')">Ubicación</button>
+        <button type="button" [class.active]="groupType() === 'ESTADO_SANITARIO'" [attr.aria-pressed]="groupType() === 'ESTADO_SANITARIO'" (click)="setGroupType('ESTADO_SANITARIO')">Estado sanitario</button>
+      </div>
+    </div>
     <section class="group-grid" aria-label="Grupos del rebaño">
       @for (group of groups(); track group.groupId) {
-        <button type="button" class="group-card" [class.active]="selectedGroup()?.groupId === group.groupId" (click)="selectGroup(group)">
+        <button type="button" class="group-card" [class.active]="selectedGroup()?.groupId === group.groupId" [attr.aria-pressed]="selectedGroup()?.groupId === group.groupId" (click)="selectGroup(group)">
           <strong>{{ group.label }}</strong>
-          <span>{{ group.heads }} cabezas · {{ group.percentage | number:'1.0-1' }}%</span>
+          <span>{{ group.heads }} {{ group.heads === 1 ? 'cabeza' : 'cabezas' }} · {{ group.percentage | number:'1.0-1' }}%</span>
+          <i class="bar" aria-hidden="true"><b [style.width.%]="group.percentage"></b></i>
         </button>
       }
     </section>
@@ -55,14 +62,14 @@
     @if (selectedGroup(); as group) {
       <section class="animals-panel">
         <header>
-          <div><span class="eyebrow">NIVEL 3</span><h2>{{ group.label }}</h2></div>
+          <div><h2>{{ group.label }}</h2><p>{{ totalElements() }} {{ totalElements() === 1 ? 'registro' : 'registros' }}</p></div>
           <label>Buscar
             <input type="search" [ngModel]="search()" (ngModelChange)="onAnimalSearch($event)">
           </label>
         </header>
         @if (selectedIds().length) {
           <div class="selection-bar">
-            <strong>{{ selectedIds().length }} animales seleccionados</strong>
+            <strong>{{ selectedIds().length }} {{ selectedIds().length === 1 ? 'animal seleccionado' : 'animales seleccionados' }}</strong>
             <label>Asignar Subtipo
               <select [ngModel]="subtypeAction()" (ngModelChange)="subtypeAction.set($event)">
                 <option value="">Selecciona...</option>
@@ -95,6 +102,9 @@
               <input [ngModel]="bulkProtocolTitle()" (ngModelChange)="bulkProtocolTitle.set($event)" placeholder="Título">
               <button type="button" (click)="applyQuickProtocol()">Aplicar</button>
             </label>
+            <label>Con medicamento y stock
+              <button type="button" (click)="usarSeleccionEnProtocolo()">Registrar protocolo…</button>
+            </label>
             <button type="button" class="deselect" (click)="deseleccionar()">Deseleccionar</button>
           </div>
         }
@@ -103,22 +113,22 @@
         } @else if (animals().length === 0) {
           <div class="message empty"><strong>No hay animales en este grupo.</strong></div>
         } @else {
-          <table>
-            <thead><tr><th></th><th>Crotal / lote</th><th>Nombre</th><th>Subtipo</th><th>Ubicación</th><th>Estado</th><th>Cabezas</th></tr></thead>
+          <div class="table-wrap"><table>
+            <thead><tr><th><span class="sr-only">Seleccionar</span></th><th>Crotal / lote</th><th>Nombre</th><th>Subtipo</th><th>Ubicación</th><th>Estado</th><th>Cabezas</th></tr></thead>
             <tbody>
               @for (animal of animals(); track animal.id) {
-                <tr (click)="openDetail(animal)">
-                  <td><input type="checkbox" [checked]="selectedIds().includes(animal.id)" (click)="$event.stopPropagation(); toggleSelected(animal.id)"></td>
+                <tr tabindex="0" (click)="openDetail(animal)" (keydown.enter)="openDetail(animal)">
+                  <td><input type="checkbox" [attr.aria-label]="'Seleccionar ' + animal.earTag" [checked]="selectedIds().includes(animal.id)" (click)="$event.stopPropagation(); toggleSelected(animal.id)"></td>
                   <td><strong>{{ animal.earTag }}</strong></td>
                   <td>{{ animal.name || 'Sin nombre' }}</td>
                   <td>{{ animal.subtipo || 'Sin clasificar' }}</td>
                   <td>{{ animal.ubicacion || 'Sin ubicación' }}</td>
-                  <td>{{ estadoLabel(animal.estadoSanitario) }}@if (animal.fechaFinRetirada) { <small class="until"> · hasta {{ animal.fechaFinRetirada | date:'dd/MM/yyyy' }}</small> }</td>
+                  <td><span [class]="'estado ' + estadoClass(animal.estadoSanitario)">{{ estadoLabel(animal.estadoSanitario) }}</span>@if (animal.fechaFinRetirada) { <small class="until"> hasta {{ animal.fechaFinRetirada | date:'dd/MM/yyyy' }}</small> }</td>
                   <td>{{ animal.cantidadCabezas || 1 }}</td>
                 </tr>
               }
             </tbody>
-          </table>
+          </table></div>
           <footer class="pagination">
             <button type="button" [disabled]="page() === 0" (click)="setPage(page() - 1)">Anterior</button>
             <span>Mostrando {{ animals().length }} de {{ totalElements() }}</span>
@@ -133,8 +143,8 @@
   @if (tab() === 'protocolos') {
     <section class="protocol-layout">
       <article class="protocol-panel">
-        <span class="eyebrow">MOTOR CÍCLICO</span>
         <h2>Registrar protocolo</h2>
+        <p class="panel-hint">Al guardar se programan los avisos de la próxima aplicación y del fin de la retirada.</p>
         <form (ngSubmit)="createProtocol()">
           <label>Tipo
             <select [ngModel]="protocolType()" (ngModelChange)="setProtocolType($event)" name="eventType">
@@ -150,6 +160,18 @@
           <label>Fecha
             <input type="date" [ngModel]="protocolDate()" (ngModelChange)="protocolDate.set($event)" name="applicationDate" required>
           </label>
+          @if (selectedIds().length) {
+            <p class="lookup-result">
+              @if (modoSeleccion()) {
+                Se aplicará a los {{ selectedIds().length }} animales seleccionados.
+                <button type="button" class="link-action" (click)="aplicarASeleccion.set(false)">Quitar</button>
+              } @else {
+                Tienes {{ selectedIds().length }} {{ selectedIds().length === 1 ? 'animal seleccionado' : 'animales seleccionados' }}.
+                <button type="button" class="link-action" (click)="aplicarASeleccion.set(true)">Aplicar a la selección</button>
+              }
+            </p>
+          }
+          @if (!modoSeleccion()) {
           <div class="animal-lookup">
             <label>Animal (opcional; sin elegir, afecta a toda la explotación)
               <input [ngModel]="protocolAnimalSearch()" (ngModelChange)="protocolAnimalSearch.set($event)" name="animalSearch">
@@ -159,6 +181,7 @@
           @if (protocolAnimalMatch(); as animal) {
             <p class="lookup-result">Seleccionado: {{ animal.earTag }} · {{ animal.name || 'Sin nombre' }}
               <button type="button" class="link-action" (click)="clearProtocolAnimal()">Quitar</button></p>
+          }
           }
           <label>Medicamento (opcional)
             <select [ngModel]="protocolMedicationMode() === 'manual' ? 'manual' : protocolMedicationId()"
@@ -191,10 +214,13 @@
                   }
                 </select>
               </label>
-              <label>Cantidad administrada
+              <label>{{ modoSeleccion() ? 'Cantidad por animal' : 'Cantidad administrada' }}
                 <input type="number" min="0.01" step="0.01" [ngModel]="protocolQuantity()" (ngModelChange)="protocolQuantity.set($event)" name="quantity">
               </label>
             </div>
+            @if (modoSeleccion() && protocolLotId() !== null && protocolQuantity()) {
+              <small class="suggestion-hint">Se descontarán {{ totalBloque() }} u. del lote (stock {{ stockOfLot(protocolLotId()!) }}).</small>
+            }
           }
           <div class="form-grid">
             <label>Días de retirada
@@ -204,12 +230,11 @@
               <input type="number" min="0" [ngModel]="protocolNextCycleDays()" (ngModelChange)="protocolNextCycleDays.set($event)" name="nextCycleDays">
             </label>
           </div>
-          <button class="primary-action" type="submit">Guardar y programar avisos</button>
+          <button class="primary-action" type="submit">{{ modoSeleccion() ? 'Guardar en ' + selectedIds().length + ' animales' : 'Guardar y programar avisos' }}</button>
         </form>
       </article>
       <article class="protocol-panel">
-        <span class="eyebrow">HISTORIAL</span>
-        <h2>Protocolos de {{ farmName() }}</h2>
+        <h2>Historial de protocolos</h2>
         @if (protocols().length === 0) {
           <p class="empty">No hay protocolos registrados para esta explotación.</p>
         } @else {
@@ -217,9 +242,9 @@
             @for (protocol of protocols(); track protocol.id) {
               <article>
                 <strong>{{ protocol.title }}</strong>
-                <span>{{ protocol.eventType }} · {{ protocol.applicationDate | date:'dd/MM/yyyy' }} · {{ protocolStatusLabel(protocol.status) }}</span>
+                <span>{{ eventTypeLabel(protocol.eventType) }} · {{ protocol.applicationDate | date:'dd/MM/yyyy' }} <b class="status" [class.late]="protocol.status === 'VENCIDO'" [class.done]="protocol.status === 'APLICADO'">{{ protocolStatusLabel(protocol.status) }}</b></span>
                 @if (protocol.medication) {
-                  <small>Medicamento: {{ protocol.medication }}</small>
+                  <small>Medicamento: {{ protocol.medication }}@if (protocol.loteNumero) { · lote {{ protocol.loteNumero }} ({{ protocol.cantidadUsada }} u.) }</small>
                 }
                 <small>{{ protocol.withdrawalDays }} días de retirada · {{ protocol.animalEarTag ? 'Animal ' + protocol.animalEarTag : 'Toda la explotación' }}</small>
                 @if (protocol.status === 'PROGRAMADO' || protocol.status === 'VENCIDO') {
@@ -237,44 +262,54 @@
     <section class="animals-panel">
       <header>
         <div>
-          <span class="eyebrow">LIBRO DE TRATAMIENTOS</span>
           <h2>Animales en retirada</h2>
+          <p>Libro de tratamientos: no se pueden destinar a consumo hasta el fin de la retirada.</p>
         </div>
-        <button type="button" [disabled]="retiradas().length === 0" (click)="exportRetiradasCsv()">Descargar CSV</button>
+        <button type="button" class="secondary-action" [disabled]="retiradas().length === 0" (click)="exportRetiradasCsv()">
+          <svg lucideDownload aria-hidden="true" [strokeWidth]="1.75"></svg>
+          Descargar CSV
+        </button>
       </header>
       @if (retiradas().length === 0) {
         <p class="empty">Ningún animal está en retirada ahora mismo.</p>
       } @else {
-        <table>
+        <div class="table-wrap"><table>
           <thead>
-            <tr><th>Crotal</th><th>Medicamento</th><th>Ubicación</th><th>Inicio</th><th>Fin de retirada</th><th>Quedan</th></tr>
+            <tr><th>Crotal</th><th>Medicamento</th><th>Lote</th><th>Ubicación</th><th>Inicio</th><th>Fin de retirada</th><th>Quedan</th></tr>
           </thead>
           <tbody>
             @for (item of retiradas(); track item.animalId) {
               <tr>
                 <td><strong>{{ item.crotal }}</strong>@if (item.nombre) { <small class="until"> · {{ item.nombre }}</small> }</td>
                 <td>{{ item.medicamento || item.protocolo || 'Sin protocolo (cambio manual)' }}</td>
+                <td>{{ item.lote || '—' }}</td>
                 <td>{{ item.ubicacion || 'Sin ubicación' }}</td>
                 <td>{{ item.fechaInicio ? (item.fechaInicio | date:'dd/MM/yyyy') : '—' }}</td>
                 <td>{{ item.fechaFin ? (item.fechaFin | date:'dd/MM/yyyy') : 'Sin fecha de fin' }}</td>
-                <td>{{ item.diasRestantes === undefined || item.diasRestantes === null ? '—' : item.diasRestantes === 0 ? 'Termina hoy' : item.diasRestantes + ' días' }}</td>
+                <td><span class="remaining" [class.soon]="retiradaCercana(item)">{{ item.diasRestantes === undefined || item.diasRestantes === null ? '—' : item.diasRestantes === 0 ? 'Termina hoy' : item.diasRestantes === 1 ? '1 día' : item.diasRestantes + ' días' }}</span></td>
               </tr>
             }
           </tbody>
-        </table>
+        </table></div>
       }
     </section>
   }
 
   @if (tab() === 'alertas') {
     <section class="alerts-panel">
-      <span class="eyebrow">COMUNICACIONES</span>
-      <h2>Alertas de {{ farmName() }}</h2>
-      @if (farmAlerts().length === 0) {
-        <p class="empty">No hay alertas para esta explotación.</p>
+      <header>
+        <h2>Alertas de la explotación</h2>
+        <div class="segmented" role="group" aria-label="Filtrar alertas">
+          <button type="button" [class.active]="alertFilter() === 'activas'" [attr.aria-pressed]="alertFilter() === 'activas'" (click)="alertFilter.set('activas')">Activas ({{ activeFarmAlerts().length }})</button>
+          <button type="button" [class.active]="alertFilter() === 'programadas'" [attr.aria-pressed]="alertFilter() === 'programadas'" (click)="alertFilter.set('programadas')">Programadas ({{ scheduledFarmAlerts().length }})</button>
+          <button type="button" [class.active]="alertFilter() === 'todas'" [attr.aria-pressed]="alertFilter() === 'todas'" (click)="alertFilter.set('todas')">Todas ({{ farmAlerts().length }})</button>
+        </div>
+      </header>
+      @if (visibleAlerts().length === 0) {
+        <p class="empty">{{ alertFilter() === 'activas' ? 'No hay alertas activas en esta explotación.' : alertFilter() === 'programadas' ? 'No hay alertas programadas para fechas futuras.' : 'No hay alertas para esta explotación.' }}</p>
       } @else {
-        @for (alert of farmAlerts(); track alert.id) {
-          <article class="farm-alert">
+        @for (alert of visibleAlerts(); track alert.id) {
+          <article class="farm-alert" [class.unread]="!alert.leida">
             <div>
               <small>{{ alertTypeLabel(alert.tipoAlerta) }} · para {{ roleLabel(alert.destinatarioRol) }} · {{ alert.fechaProgramada | date:'dd/MM/yyyy' }}</small>
               <h3>{{ alert.titulo }}</h3>
@@ -294,18 +329,22 @@
       }
     </section>
   }
-</main>
+</div>
 
 @if (selectedAnimal(); as animal) {
-  <aside class="drawer" role="dialog" aria-modal="true" aria-label="Detalle del animal">
-    <header><h2>{{ animal.name || animal.earTag }}</h2><button type="button" (click)="closeDetail()">Cerrar</button></header>
+  <div class="scrim" (click)="closeDetail()"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="Detalle del animal" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+    <header>
+      <h2>{{ animal.name || animal.earTag }}</h2>
+      <button type="button" class="icon-close" aria-label="Cerrar detalle" (click)="closeDetail()"><svg lucideX aria-hidden="true" [strokeWidth]="1.75"></svg></button>
+    </header>
     <dl>
       <dt>Crotal / lote</dt><dd>{{ animal.earTag }}</dd>
       <dt>Explotación</dt><dd>{{ farmName() }}</dd>
-      <dt>Especie</dt><dd>{{ animal.species }}</dd>
+      <dt>Especie</dt><dd>{{ speciesLabel(animal.species) }}</dd>
       <dt>Subtipo</dt><dd>{{ animal.subtipo || 'Sin clasificar' }}</dd>
       <dt>Ubicación</dt><dd>{{ animal.ubicacion || 'Sin ubicación' }}</dd>
-      <dt>Estado</dt><dd>{{ estadoLabel(animal.estadoSanitario) }}</dd>
+      <dt>Estado</dt><dd><span [class]="'estado ' + estadoClass(animal.estadoSanitario)">{{ estadoLabel(animal.estadoSanitario) }}</span></dd>
       @if (animal.fechaFinRetirada) {
         <dt>Fin de retirada</dt><dd>{{ animal.fechaFinRetirada | date:'dd/MM/yyyy' }}</dd>
       }
@@ -329,18 +368,40 @@
       </label>
       <button type="button" (click)="updateAnimalStatus(animal)">Actualizar estado sanitario</button>
     </section>
+    <section class="quick-edit baja">
+      @if (!bajaAbierta()) {
+        <button type="button" class="baja-open" (click)="abrirBaja()">Dar de baja…</button>
+      } @else {
+        <h3>Dar de baja</h3>
+        <p class="panel-hint">Sale del censo, de las búsquedas y de los avisos. El crotal queda registrado y no se puede reutilizar.</p>
+        <label>Motivo
+          <select [ngModel]="bajaMotivo()" (ngModelChange)="bajaMotivo.set($event)">
+            @for (motivo of motivosBaja; track motivo.value) { <option [value]="motivo.value">{{ motivo.label }}</option> }
+          </select>
+        </label>
+        <label>Fecha
+          <input type="date" [max]="hoy" [ngModel]="bajaFecha()" (ngModelChange)="bajaFecha.set($event)">
+        </label>
+        @if (bajaError()) { <p class="message error" role="alert">{{ bajaError() }}</p> }
+        <div class="drawer-actions">
+          <button type="button" class="baja-cancel" (click)="bajaAbierta.set(false)">Cancelar</button>
+          <button type="button" class="baja-confirm" [disabled]="!bajaFecha()" (click)="darDeBaja(animal)">Confirmar baja</button>
+        </div>
+      }
+    </section>
   </aside>
 }
 
 @if (addDrawerOpen()) {
-  <aside class="add-drawer" role="dialog" aria-modal="true" aria-label="Añadir animal o lote">
+  <div class="scrim" (click)="closeAddDrawer()"></div>
+  <aside class="add-drawer" role="dialog" aria-modal="true" aria-label="Añadir animal o lote" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
     <header>
-      <div><span class="eyebrow">ALTA GANADERA</span><h2>Añadir animal / lote</h2></div>
-      <button type="button" (click)="closeAddDrawer()">Cerrar</button>
+      <h2>Añadir animal / lote</h2>
+      <button type="button" class="icon-close" aria-label="Cerrar" (click)="closeAddDrawer()"><svg lucideX aria-hidden="true" [strokeWidth]="1.75"></svg></button>
     </header>
     <form [formGroup]="addForm" (ngSubmit)="saveAnimal()">
       <label>Crotal / Identificador de lote
-        <input formControlName="crotal" placeholder="Ej. ES123456789" (input)="addForm.controls.crotal.setValue(addForm.controls.crotal.value.toUpperCase(), { emitEvent: false })">
+        <input formControlName="crotal" cdkFocusInitial placeholder="Ej. ES123456789" (input)="addForm.controls.crotal.setValue(addForm.controls.crotal.value.toUpperCase(), { emitEvent: false })">
       </label>
       <label>Nombre
         <input formControlName="nombre" placeholder="Nombre opcional">
@@ -368,13 +429,9 @@
         <input formControlName="cabezas" type="number" min="1" step="1">
       </label>
       <footer class="drawer-actions">
-        <button type="submit" [disabled]="addForm.invalid">Guardar animal</button>
-        <button type="button" [disabled]="addForm.invalid" (click)="saveAnimal(true)">Guardar y añadir otro</button>
+        <button type="submit" class="primary-action" [disabled]="addForm.invalid">Guardar animal</button>
+        <button type="button" class="secondary-action" [disabled]="addForm.invalid" (click)="saveAnimal(true)">Guardar y añadir otro</button>
       </footer>
     </form>
   </aside>
-}
-
-@if (toast()) {
-  <div class="toast" role="status">{{ toast() }}</div>
 }

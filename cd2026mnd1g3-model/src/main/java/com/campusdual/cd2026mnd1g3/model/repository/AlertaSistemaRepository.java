@@ -12,6 +12,9 @@ public interface AlertaSistemaRepository extends JpaRepository<AlertaSistemaEnti
 
     List<AlertaSistemaEntity> findByClinicaIdOrderByFechaProgramadaDesc(Long clinicaId);
 
+    /** Avisos de un animal que todavía no han saltado: tras su baja ya no tienen a quién avisar. */
+    void deleteByAnimalIdAndFechaProgramadaAfter(Long animalId, java.time.LocalDateTime ahora);
+
     @Query("""
             select count(a)
             from AlertaSistemaEntity a

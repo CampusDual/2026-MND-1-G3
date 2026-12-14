@@ -5,7 +5,8 @@ import { Observable } from 'rxjs';
 export type AnimalHealthStatus = 'SANO' | 'EN_TRATAMIENTO' | 'EN_RETIRADA_MEDICAMENTO' | 'ENFERMO' | 'CUARENTENA';
 export type ProtocolEventType = 'VACUNACION' | 'TRATAMIENTO_MEDICO' | 'PARTO' | 'REVISION_PERIODICA';
 export type DestinatarioRol = 'VETERINARIAN' | 'FARM_MANAGER' | 'CLINIC_ADMIN';
-export type TipoAlerta = 'RECORDATORIO_CICLICO' | 'FIN_RETIRADA_MEDICAMENTO' | 'URGENCIA_ANIMAL_ENFERMO' | 'STOCK_BAJO';
+export type TipoAlerta = 'RECORDATORIO_CICLICO' | 'FIN_RETIRADA_MEDICAMENTO' | 'URGENCIA_ANIMAL_ENFERMO' | 'STOCK_BAJO'
+  | 'LOTE_POR_CADUCAR' | 'LOTE_CADUCADO';
 export type TipoMovimiento = 'ENTRADA_COMPRA' | 'SALIDA_GANADERIA' | 'SALIDA_CLINICA' | 'MERMA_CADUCIDAD' | 'AJUSTE_ANULACION';
 export type CategoriaPran = 'A' | 'B' | 'C' | 'D';
 
@@ -35,6 +36,8 @@ export interface ProtocolEvent {
   farmId: number;
   loteStockId?: number;
   cantidadUsada?: number;
+  /** Número del lote del que salió el medicamento, cuando el protocolo descontó stock. */
+  loteNumero?: string;
 }
 export interface AlertaSistema {
   id: number;
@@ -59,6 +62,23 @@ export interface Medicamento {
   diasRetiradaDefecto: number;
   stockMinimoAlerta: number;
 }
+/** Alta o edición de un medicamento del inventario ganadero. */
+export interface MedicamentoRequest {
+  nombreComercial: string;
+  principioActivo: string;
+  especieDestino: string;
+  categoriaPran: CategoriaPran;
+  diasRetiradaDefecto: number;
+  stockMinimoAlerta: number;
+}
+/** Entrada de unidades: si el número de lote ya existe para el medicamento, se suman a ese lote. */
+export interface EntradaStockRequest {
+  medicamentoId: number;
+  numeroLote: string;
+  fechaCaducidad: string;
+  proveedor: string;
+  cantidad: number;
+}
 export interface LoteStock {
   id: number;
   medicamentoId: number;
@@ -79,6 +99,9 @@ export interface MovimientoInventario {
   animalId?: number;
   explotacionId?: number;
   protocoloEventoId?: number;
+  explotacionNombre?: string;
+  animalCrotal?: string;
+  protocoloTitulo?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -102,6 +125,15 @@ export class LivestockService {
   }
   medicamentos(): Observable<Medicamento[]> { return this.http.get<Medicamento[]>('/api/inventario/medicamentos'); }
   lotes(): Observable<LoteStock[]> { return this.http.get<LoteStock[]>('/api/inventario/lotes'); }
+  crearMedicamento(request: MedicamentoRequest): Observable<Medicamento> {
+    return this.http.post<Medicamento>('/api/inventario/medicamentos', request);
+  }
+  actualizarMedicamento(id: number, request: MedicamentoRequest): Observable<Medicamento> {
+    return this.http.put<Medicamento>(`/api/inventario/medicamentos/${id}`, request);
+  }
+  registrarEntrada(request: EntradaStockRequest): Observable<LoteStock> {
+    return this.http.post<LoteStock>('/api/inventario/entradas', request);
+  }
   movimientos(): Observable<MovimientoInventario[]> { return this.http.get<MovimientoInventario[]>('/api/inventario/movimientos'); }
   registrarMovimiento(movimiento: { loteStockId: number; cantidad: number; tipo: TipoMovimiento; veterinarioId?: number; animalId?: number; explotacionId?: number; protocoloEventoId?: number }): Observable<MovimientoInventario> {
     return this.http.post<MovimientoInventario>('/api/inventario/movimientos', {}, {

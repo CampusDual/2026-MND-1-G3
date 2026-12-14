@@ -37,12 +37,21 @@ public class AnimalEntity {
     private String ubicacion;
     @Column(name = "cantidad_cabezas", nullable = false)
     private Integer cantidadCabezas = 1;
+    @Column(name = "fecha_baja")
+    private LocalDate fechaBaja;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "motivo_baja", length = 20)
+    private com.campusdual.cd2026mnd1g3.api.enums.MotivoBaja motivoBaja;
     @Column(name = "clinica_id", nullable = false)
     private Long clinicaId = 1L;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "farm_id", nullable = false)
     private FarmEntity farm;
 
+    public LocalDate getFechaBaja() { return fechaBaja; }
+    public void setFechaBaja(LocalDate fechaBaja) { this.fechaBaja = fechaBaja; }
+    public com.campusdual.cd2026mnd1g3.api.enums.MotivoBaja getMotivoBaja() { return motivoBaja; }
+    public void setMotivoBaja(com.campusdual.cd2026mnd1g3.api.enums.MotivoBaja motivoBaja) { this.motivoBaja = motivoBaja; }
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getEarTag() { return earTag; }
