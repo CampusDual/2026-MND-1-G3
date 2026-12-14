@@ -18,14 +18,14 @@
   @if (farmName() && farmHeads() !== null) {
     <dl class="kpis" aria-label="Resumen de la explotación">
       <div><dt>{{ farmHeads() === 1 ? 'Cabeza' : 'Cabezas' }}</dt><dd>{{ farmHeads() }}</dd></div>
-      <div [class.warn]="farmActiveAlerts() > 0"><dt>{{ farmActiveAlerts() === 1 ? 'Alerta activa' : 'Alertas activas' }}</dt><dd>{{ farmActiveAlerts() }}</dd></div>
-      <div [class.warn]="farmPendingActions() > 0"><dt>{{ farmPendingActions() === 1 ? 'Actuación pendiente' : 'Actuaciones pendientes' }}</dt><dd>{{ farmPendingActions() }}</dd></div>
+      <div [class.warn]="farmActiveAlerts() > 0"><dt>{{ farmActiveAlerts() === 1 ? 'Alerta activa' : 'Alertas activas' }}</dt><dd>{{ farmActiveAlerts() }}@if (farmActiveAlerts() > 0) { <button type="button" class="link-action" (click)="setTab('alertas')">Ver alertas</button> }</dd></div>
+      <div [class.warn]="farmPendingActions() > 0"><dt>{{ farmPendingActions() === 1 ? 'Actuación pendiente' : 'Actuaciones pendientes' }}</dt><dd>{{ farmPendingActions() }}@if (farmPendingActions() > 0) { <button type="button" class="link-action" (click)="verPendientes()">Ver pendientes</button> }</dd></div>
     </dl>
   }
 
   <nav class="tabs" aria-label="Secciones de la explotación">
     <button type="button" [class.active]="tab() === 'animales'" [attr.aria-current]="tab() === 'animales' ? 'page' : null" (click)="setTab('animales')">Animales</button>
-    <button type="button" [class.active]="tab() === 'protocolos'" [attr.aria-current]="tab() === 'protocolos' ? 'page' : null" (click)="setTab('protocolos')">Protocolos</button>
+    <button type="button" [class.active]="tab() === 'protocolos'" [attr.aria-current]="tab() === 'protocolos' ? 'page' : null" (click)="setTab('protocolos')">Protocolos@if (farmPendingActions() > 0) { <span class="tab-count" [attr.aria-label]="farmPendingActions() + ' pendientes'">{{ farmPendingActions() }}</span> }</button>
     <button type="button" [class.active]="tab() === 'retiradas'" [attr.aria-current]="tab() === 'retiradas' ? 'page' : null" (click)="setTab('retiradas')">Retiradas</button>
     <button type="button" [class.active]="tab() === 'alertas'" [attr.aria-current]="tab() === 'alertas' ? 'page' : null" (click)="setTab('alertas')">Alertas@if (activeFarmAlerts().length > 0) { <span class="tab-count" [attr.aria-label]="activeFarmAlerts().length + ' activas'">{{ activeFarmAlerts().length }}</span> }</button>
   </nav>
@@ -233,13 +233,19 @@
           <button class="primary-action" type="submit">{{ modoSeleccion() ? 'Guardar en ' + selectedIds().length + ' animales' : 'Guardar y programar avisos' }}</button>
         </form>
       </article>
-      <article class="protocol-panel">
-        <h2>Historial de protocolos</h2>
-        @if (protocols().length === 0) {
-          <p class="empty">No hay protocolos registrados para esta explotación.</p>
+      <article class="protocol-panel" id="historial-protocolos">
+        <header>
+          <h2>Historial de protocolos</h2>
+          <div class="segmented" role="group" aria-label="Filtrar protocolos">
+            <button type="button" [class.active]="protocolFilter() === 'todos'" [attr.aria-pressed]="protocolFilter() === 'todos'" (click)="setProtocolFilter('todos')">Todos ({{ protocols().length }})</button>
+            <button type="button" [class.active]="protocolFilter() === 'pendientes'" [attr.aria-pressed]="protocolFilter() === 'pendientes'" (click)="setProtocolFilter('pendientes')">Pendientes ({{ pendingProtocols().length }})</button>
+          </div>
+        </header>
+        @if (visibleProtocols().length === 0) {
+          <p class="empty">{{ protocolFilter() === 'pendientes' ? 'No hay protocolos pendientes en esta explotación.' : 'No hay protocolos registrados para esta explotación.' }}</p>
         } @else {
           <div class="history-list">
-            @for (protocol of protocols(); track protocol.id) {
+            @for (protocol of visibleProtocols(); track protocol.id) {
               <article>
                 <strong>{{ protocol.title }}</strong>
                 <span>{{ eventTypeLabel(protocol.eventType) }} · {{ protocol.applicationDate | date:'dd/MM/yyyy' }} <b class="status" [class.late]="protocol.status === 'VENCIDO'" [class.done]="protocol.status === 'APLICADO'">{{ protocolStatusLabel(protocol.status) }}</b></span>

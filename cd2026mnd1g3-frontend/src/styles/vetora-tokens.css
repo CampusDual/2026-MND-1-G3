@@ -45,6 +45,16 @@
   --shadow-drawer: 12px 0 28px rgb(6 32 67 / 11%);
   --shadow-dialog: 0 24px 70px rgb(6 32 67 / 20%);
   --overlay-backdrop: rgb(6 32 67 / 42%);
+  /* Cromo de navegación (barras superior y lateral): marino que se aclara hacia el azul petróleo. La barra lateral usa el marino plano
+     para que enlace sin costura con el arranque del degradado de la barra superior. Texto siempre claro: blanco o gris azulado. */
+  --chrome-bg: #062043;
+  --chrome-bar: linear-gradient(90deg, #062043 0%, #00506E 62%, #007597 100%);
+  --chrome-text: #FFFFFF;
+  --chrome-link: #C9DBEC;
+  --chrome-muted: #8FA6C1;
+  --chrome-hover: rgb(255 255 255 / 9%);
+  --chrome-line: rgb(255 255 255 / 11%);
+  --chrome-active-bg: rgb(52 214 198 / 15%);
   font-variant-numeric: tabular-nums;
 }
 

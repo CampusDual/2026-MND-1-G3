@@ -1,13 +1,11 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
-import { LoginComponent } from './auth/login.component';
 import { ItWorksComponent } from './main/it-works.component';
-import { PortalSelectorComponent } from './main/portal-selector.component';
 import { clinicaPacienteAltaGuard } from './main/guards/clinica-paciente-alta.guard';
 
 // Clínica y ganadería se cargan al entrar en cada módulo: quien solo usa uno no descarga el otro.
 export const routes: Routes = [
-	{ path: 'login', component: LoginComponent },
+	{ path: 'login', loadComponent: () => import('./auth/login.component').then(m => m.LoginComponent) },
 	{ path: 'it-works', component: ItWorksComponent, canActivate: [authGuard] },
 	{ path: 'dashboard', redirectTo: 'ganaderia', pathMatch: 'full' },
 	{
@@ -38,7 +36,7 @@ export const routes: Routes = [
 			{ path: 'inventario', loadComponent: () => import('./main/clinica-inventario.component').then(m => m.ClinicaInventarioComponent) }
 		]
 	},
-	{ path: 'portal', component: PortalSelectorComponent, canActivate: [authGuard] },
+	{ path: 'portal', loadComponent: () => import('./main/portal-selector.component').then(m => m.PortalSelectorComponent), canActivate: [authGuard] },
 	{ path: '', pathMatch: 'full', redirectTo: 'login' },
 	{ path: '**', redirectTo: 'login' }
 ];

@@ -60,7 +60,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 /* Paneles y tablas */
 .animals-panel, .protocol-panel, .alerts-panel { min-width: 0; padding: 20px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
 .animals-panel { margin-top: 18px; }
-.animals-panel > header, .alerts-panel > header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-bottom: 4px; }
+.animals-panel > header, .alerts-panel > header, .protocol-panel > header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-bottom: 4px; }
 .animals-panel h2, .protocol-panel h2, .alerts-panel h2 { margin: 0; font-size: 18px; font-weight: 750; }
 .animals-panel > header p, .panel-hint { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .animals-panel > header > label { width: min(280px, 100%); color: var(--text-secondary); font-size: 13px; font-weight: 650; }

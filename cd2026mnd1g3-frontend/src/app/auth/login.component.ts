@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LucideArrowRight, LucideEye, LucideEyeOff, LucideLock, LucideUser } from '@lucide/angular';
 import { AuthService } from '../core/auth.service';
 
 /**
@@ -10,12 +11,13 @@ import { AuthService } from '../core/auth.service';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, LucideArrowRight, LucideEye, LucideEyeOff, LucideLock, LucideUser],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
 })
 export class LoginComponent {
   isLoading: boolean = false;
+  showPassword: boolean = false;
   errorMessage: string = '';
 
   readonly loginForm;

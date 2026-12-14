@@ -1,34 +1,41 @@
 <main class="vetora-page portal-page">
-  <section class="portal-content">
-    <header class="portal-header">
-      <div class="portal-brand">
-        <img class="brand-mark" src="brand/vetora-mark.png" width="327" height="249" alt="" decoding="async">
-        <strong>Vetora</strong>
+  <header class="portal-hero">
+    <div class="portal-hero-inner">
+      <div class="portal-top">
+        <div class="portal-brand">
+          <img class="brand-mark" src="brand/vetora-mark.png" width="327" height="249" alt="" decoding="async">
+          <strong>Vetora</strong>
+        </div>
+        <div class="portal-user">
+          <span class="user-chip"><span class="user-avatar" aria-hidden="true">{{ userInitial() }}</span>{{ userName() }}</span>
+          <button class="logout-button" type="button" (click)="logout()">
+            <svg lucideLogOut aria-hidden="true" [strokeWidth]="1.75"></svg>
+            Cerrar sesión
+          </button>
+        </div>
       </div>
       <h1>Elige tu espacio de trabajo</h1>
       <p>Entra en el módulo que necesitas usar hoy.</p>
-      <button class="logout-button" type="button" (click)="logout()">
-        <svg lucideLogOut aria-hidden="true" [strokeWidth]="1.75"></svg>
-        Cerrar sesión
-      </button>
-    </header>
+    </div>
+  </header>
 
-    <section class="portal-cards" aria-label="Módulos disponibles">
-      <article class="portal-card">
-        <div class="portal-icon" aria-hidden="true"><svg lucideTractor [strokeWidth]="1.75"></svg></div>
-        <span class="card-tag">CONTROL GANADERO</span>
-        <h2>Explotaciones ganaderas</h2>
-        <p>Censo de animales y crotales, protocolos cíclicos, retiradas de medicamento, inventario sanitario y alertas internas en tiempo real.</p>
-        <a class="portal-button" routerLink="/ganaderia">Entrar en ganadería <svg lucideArrowRight aria-hidden="true" [strokeWidth]="1.75"></svg></a>
-      </article>
+  <section class="portal-cards" aria-label="Módulos disponibles">
+    <article class="portal-card">
+      <div class="portal-icon" aria-hidden="true"><svg lucideTractor [strokeWidth]="1.75"></svg></div>
+      <span class="card-tag">CONTROL GANADERO</span>
+      <h2>Explotaciones ganaderas</h2>
+      <p class="card-desc">Censo de animales y crotales, protocolos cíclicos, retiradas de medicamento, inventario sanitario y alertas internas en tiempo real.</p>
+      <div class="card-stats" aria-live="polite">{{ farmStats() }}</div>
+      <a class="portal-button" routerLink="/ganaderia">Entrar en ganadería <svg lucideArrowRight aria-hidden="true" [strokeWidth]="1.75"></svg></a>
+    </article>
 
-      <article class="portal-card">
-        <div class="portal-icon" aria-hidden="true"><svg lucideStethoscope [strokeWidth]="1.75"></svg></div>
-        <span class="card-tag">CLÍNICA VETERINARIA</span>
-        <h2>Clínica y consultas</h2>
-        <p>Consultas diarias, pacientes, agenda de citas, historial clínico y automatización de recetas (RD 666/2023).</p>
-        <a class="portal-button" routerLink="/clinica">Entrar en clínica <svg lucideArrowRight aria-hidden="true" [strokeWidth]="1.75"></svg></a>
-      </article>
-    </section>
+    <article class="portal-card">
+      <div class="portal-icon" aria-hidden="true"><svg lucideStethoscope [strokeWidth]="1.75"></svg></div>
+      <span class="card-tag">CLÍNICA VETERINARIA</span>
+      <h2>Clínica y consultas</h2>
+      <p class="card-desc">Consultas diarias, pacientes, agenda de citas, historial clínico y automatización de recetas (RD 666/2023).</p>
+      <div class="card-stats" aria-live="polite">{{ clinicStats() }}</div>
+      <a class="portal-button" routerLink="/clinica">Entrar en clínica <svg lucideArrowRight aria-hidden="true" [strokeWidth]="1.75"></svg></a>
+    </article>
   </section>
 </main>

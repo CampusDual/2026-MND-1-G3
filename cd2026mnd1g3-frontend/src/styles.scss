@@ -1,6 +1,11 @@
 @import '@angular/cdk/overlay-prebuilt.css';
 @import './styles/vetora-tokens.css';
 
+/* El navegador deja 8 px de margen alrededor del body: con las barras azules asomaban como una franja blanca. */
+body {
+  margin: 0;
+}
+
 .clinic-confirm-backdrop {
   background: var(--overlay-backdrop);
   backdrop-filter: blur(3px);

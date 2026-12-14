@@ -1,17 +1,45 @@
-.login-page { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: 14px; }
-.login-card { box-sizing: border-box; width: min(400px, 100%); padding: 28px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--bg-surface); box-shadow: var(--shadow-popover); }
-.login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
-.brand-mark { display: block; width: auto; height: 32px; }
-.login-brand strong { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
-h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.login-page { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); min-height: 100vh; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: 14px; }
+/* Panel de marca: mismo marino→petróleo que las barras de la app. */
+.login-aside { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 40px 56px; background: linear-gradient(160deg, #062043 0%, #00506E 68%, #007597 100%); color: var(--chrome-text); }
+.aside-brand { display: inline-flex; align-items: center; gap: 13px; }
+/* Misma pastilla menta que en las barras: sobre marino el degradado del logo se perdería. */
+.brand-mark { display: block; box-sizing: content-box; width: auto; height: 24px; padding: 9px 8px; border-radius: 14px; background: linear-gradient(145deg, #FFFFFF 0%, #B8F3EC 100%); box-shadow: 0 6px 16px rgb(0 0 0 / 28%); }
+.aside-brand strong { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+/* Lema en cascada: una palabra por línea y cada una un escalón más a la derecha; las dos que cargan el sentido, en turquesa. */
+.cascade { position: relative; z-index: 1; margin: auto 0; font-size: clamp(44px, 5.2vw, 84px); font-weight: 800; letter-spacing: -.035em; line-height: 1.02; }
+.cascade span { display: block; animation: cascade .7s cubic-bezier(.2, .7, .2, 1) both; }
+.cascade span:nth-child(2) { padding-left: .5em; color: var(--brand-accent); animation-delay: .12s; }
+.cascade span:nth-child(3) { padding-left: 1em; animation-delay: .24s; }
+.cascade span:nth-child(4) { padding-left: 1.5em; color: var(--brand-accent); animation-delay: .36s; }
+@keyframes cascade { from { opacity: 0; transform: translateY(-16px); } }
+/* Marca de agua: la V del logo en blanco al 6 %, sin competir con el texto. */
+.aside-watermark { position: absolute; right: -90px; bottom: -70px; width: 520px; height: auto; opacity: .06; filter: brightness(0) invert(1); pointer-events: none; }
+.login-card { box-sizing: border-box; align-self: center; justify-self: center; width: min(380px, calc(100% - 48px)); padding: 48px 0; }
+h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
 p { margin: 6px 0 0; color: var(--text-secondary); }
-form { display: grid; gap: 6px; margin-top: 18px; }
+form { display: grid; gap: 6px; margin-top: 22px; }
 label { margin-top: 8px; color: var(--text-secondary); font-size: 13px; font-weight: 650; }
-input { min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 14px; }
+.field { position: relative; display: grid; }
+.field .icon { position: absolute; top: 50%; left: 13px; width: 18px; height: 18px; translate: 0 -50%; color: var(--text-muted); pointer-events: none; }
+.field:focus-within .icon { color: var(--brand-primary); }
+input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px 8px 40px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 14px; }
+.has-reveal input { padding-right: 46px; }
 input:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; border-color: var(--brand-primary); }
-button { min-height: 44px; margin-top: 14px; border: 0; border-radius: 8px; background: var(--brand-primary); color: var(--text-on-brand); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-button:hover:not(:disabled) { background: var(--brand-primary-hover); }
-button:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
-button:disabled { opacity: .65; cursor: not-allowed; }
+.reveal { position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 36px; height: 36px; translate: 0 -50%; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.reveal:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.reveal svg { width: 18px; height: 18px; }
+.submit { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin-top: 14px; border: 0; border-radius: 8px; background: var(--brand-primary); color: var(--text-on-brand); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.submit svg { width: 18px; height: 18px; transition: transform .18s ease; }
+.submit:hover:not(:disabled) { background: var(--brand-primary-hover); }
+.submit:hover:not(:disabled) svg { transform: translateX(3px); }
+:is(.submit, .reveal):focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.submit:disabled { opacity: .65; cursor: not-allowed; }
 .field-error, .error-message { margin: 0; color: var(--danger-text); font-size: 13px; }
 .error-message { padding: 10px 12px; border-radius: 8px; background: var(--danger-soft-bg); }
+@media (max-width: 860px) {
+  .login-page { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .login-aside { padding: 20px 24px; }
+  .cascade, .aside-watermark { display: none; }
+  .login-card { align-self: start; padding: 32px 0 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .cascade span { animation: none; } .submit svg { transition: none; } .submit:hover:not(:disabled) svg { transform: none; } }

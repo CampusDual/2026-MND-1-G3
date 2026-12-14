@@ -1,5 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { LucideDownload, LucidePlus, LucideX } from '@lucide/angular';
@@ -126,6 +126,7 @@ export class GanaderiaExplotacionComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(GanaderiaHierarchyService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly hud = inject(GanaderiaHudStateService);
@@ -194,6 +195,10 @@ export class GanaderiaExplotacionComponent {
   readonly protocolAnimalSearch = signal('');
   readonly protocolAnimalMatch = signal<GanaderiaAnimal | null>(null);
   readonly protocols = signal<ProtocolEvent[]>([]);
+  /** Pendiente = programado o vencido: lo que cuenta el indicador «Actuaciones pendientes» de la cabecera. El filtro vive en la URL (?filtro=pendientes). */
+  readonly protocolFilter = signal<'todos' | 'pendientes'>('todos');
+  readonly pendingProtocols = computed(() => this.protocols().filter(protocol => protocol.status === 'PROGRAMADO' || protocol.status === 'VENCIDO'));
+  readonly visibleProtocols = computed(() => this.protocolFilter() === 'pendientes' ? this.pendingProtocols() : this.protocols());
   readonly medications = signal<Medicamento[]>([]);
   readonly lots = signal<LoteStock[]>([]);
   readonly retiradas = signal<GanaderiaRetirada[]>([]);
@@ -242,6 +247,12 @@ export class GanaderiaExplotacionComponent {
         this.tab.set(tab);
       } else {
         this.tab.set('animales');
+      }
+      this.protocolFilter.set(params.get('filtro') === 'pendientes' ? 'pendientes' : 'todos');
+      // En móvil el historial queda bajo el formulario: se acerca a la vista para que el rastro no quede fuera de pantalla.
+      // shortcut: si la explotación aún está cargando al llegar por URL directa, el desplazamiento se queda corto; no se reintenta.
+      if (this.tab() === 'protocolos' && this.protocolFilter() === 'pendientes') {
+        afterNextRender(() => document.getElementById('historial-protocolos')?.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
       }
       if (this.tab() === 'retiradas' && this.farmReady) this.loadRetiradas();
     });
@@ -341,7 +352,24 @@ export class GanaderiaExplotacionComponent {
   setTab(tab: FarmTab): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { tab },
+      queryParams: { tab, filtro: null },
+      queryParamsHandling: 'merge'
+    });
+  }
+
+  /** De la cifra «Actuaciones pendientes» a las filas que la componen. */
+  verPendientes(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: 'protocolos', filtro: 'pendientes' },
+      queryParamsHandling: 'merge'
+    });
+  }
+
+  setProtocolFilter(filter: 'todos' | 'pendientes'): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { filtro: filter === 'pendientes' ? filter : null },
       queryParamsHandling: 'merge'
     });
   }
