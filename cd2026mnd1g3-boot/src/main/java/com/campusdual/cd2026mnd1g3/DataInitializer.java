@@ -109,6 +109,32 @@ public class DataInitializer implements CommandLineRunner {
                     healthy.getId());
         }
         seedClinicData();
+        ensureFarmerUser();
+    }
+
+    /** Usuario de demostración del portal del ganadero, ligado a la primera explotación con animales. */
+    private void ensureFarmerUser() {
+        if (userRepository.findByUsername("ganadero").isPresent()) {
+            return;
+        }
+        animalRepository.findAll().stream()
+                .filter(animal -> Long.valueOf(1L).equals(animal.getClinicaId()))
+                .map(animal -> animal.getFarm().getId())
+                .min(Long::compare)
+                .ifPresent(farmId -> {
+                    UserEntity farmer = new UserEntity();
+                    farmer.setUsername("ganadero");
+                    farmer.setPassword(passwordEncoder.encode("ganadero1234"));
+                    farmer.setEnabled(true);
+                    farmer.setClinicaId(1L);
+                    farmer.setFarmId(farmId);
+                    farmer.getRoles().add(roleRepository.findByName("ROLE_FARM_MANAGER").orElseGet(() -> {
+                        RoleEntity role = new RoleEntity();
+                        role.setName("ROLE_FARM_MANAGER");
+                        return roleRepository.save(role);
+                    }));
+                    userRepository.save(farmer);
+                });
     }
 
     private void ensureAdminUser() {

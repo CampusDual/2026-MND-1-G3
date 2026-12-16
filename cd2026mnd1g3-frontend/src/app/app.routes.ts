@@ -36,6 +36,7 @@ export const routes: Routes = [
 			{ path: 'inventario', loadComponent: () => import('./main/clinica-inventario.component').then(m => m.ClinicaInventarioComponent) }
 		]
 	},
+	{ path: 'granja', loadComponent: () => import('./main/granja-portal.component').then(m => m.GranjaPortalComponent), canActivate: [authGuard] },
 	{ path: 'portal', loadComponent: () => import('./main/portal-selector.component').then(m => m.PortalSelectorComponent), canActivate: [authGuard] },
 	{ path: '', pathMatch: 'full', redirectTo: 'login' },
 	{ path: '**', redirectTo: 'login' }

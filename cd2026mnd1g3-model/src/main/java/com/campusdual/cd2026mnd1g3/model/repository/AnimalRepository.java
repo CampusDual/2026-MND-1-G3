@@ -8,14 +8,18 @@ import java.util.List;
 
 public interface AnimalRepository extends JpaRepository<AnimalEntity, Long>,
         JpaSpecificationExecutor<AnimalEntity> {
+    java.util.List<AnimalEntity> findByClinicaIdAndFarmIdAndFechaBajaIsNullOrderByEarTag(Long clinicaId, Long farmId);
+
     boolean existsByEarTagIgnoreCase(String earTag);
+    java.util.Optional<AnimalEntity> findByEarTagIgnoreCase(String earTag);
     List<AnimalEntity> findByFarmIdAndFechaBajaIsNull(Long farmId);
 
     @org.springframework.data.jpa.repository.Query("""
             select a from AnimalEntity a
             where a.clinicaId = :clinicaId and a.farm.id = :farmId
               and a.fechaBaja is null
-              and a.estadoSanitario = com.campusdual.cd2026mnd1g3.api.enums.EstadoSanitario.EN_RETIRADA_MEDICAMENTO
+              and (a.estadoSanitario = com.campusdual.cd2026mnd1g3.api.enums.EstadoSanitario.EN_RETIRADA_MEDICAMENTO
+                   or a.fechaFinRetirada > current_date)
             order by case when a.fechaFinRetirada is null then 1 else 0 end, a.fechaFinRetirada, a.earTag
             """)
     List<AnimalEntity> findEnRetirada(@org.springframework.data.repository.query.Param("clinicaId") Long clinicaId,

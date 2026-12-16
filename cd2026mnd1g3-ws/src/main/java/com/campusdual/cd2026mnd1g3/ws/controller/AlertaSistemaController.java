@@ -29,8 +29,4 @@ public class AlertaSistemaController {
         return ResponseEntity.ok(service.marcarLeida(tenantContext.getClinicaId(), id));
     }
 
-    @PostMapping("/{id}/confirmar-granja")
-    public ResponseEntity<AlertaSistemaDto> confirmarPorGranja(@PathVariable Long id) {
-        return ResponseEntity.ok(service.confirmarPorGranja(tenantContext.getClinicaId(), id));
-    }
 }

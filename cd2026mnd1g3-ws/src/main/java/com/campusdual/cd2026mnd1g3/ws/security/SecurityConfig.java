@@ -3,6 +3,10 @@ package com.campusdual.cd2026mnd1g3.ws.security;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.core.Authentication;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -73,6 +77,17 @@ public class SecurityConfig {
                             .requestMatchers("/error").permitAll()
                             // El handshake es público; StompAuthChannelInterceptor autentica el CONNECT.
                             .requestMatchers("/ws-vetcontrol").permitAll()
+                            .requestMatchers("/api/granja", "/api/granja/**").hasAuthority("ROLE_FARM_MANAGER")
+                            // El login lee /api/users; al ganadero solo se le devuelve su propio usuario.
+                            .requestMatchers(HttpMethod.GET, "/api/users").authenticated()
+                            // El resto de la API es de la clínica: el ganadero no entra.
+                            .requestMatchers("/api/**").access((authentication, context) -> {
+                                Authentication user = authentication.get();
+                                return new AuthorizationDecision(user.isAuthenticated()
+                                        && !(user instanceof AnonymousAuthenticationToken)
+                                        && user.getAuthorities().stream()
+                                        .noneMatch(a -> "ROLE_FARM_MANAGER".equals(a.getAuthority())));
+                            })
                             .anyRequest().authenticated())
                     .httpBasic(Customizer.withDefaults());
             return http.build();

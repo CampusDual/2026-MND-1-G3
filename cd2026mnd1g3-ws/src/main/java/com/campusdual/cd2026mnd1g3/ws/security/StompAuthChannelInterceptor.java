@@ -70,6 +70,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     /** Cada clínica solo puede escuchar sus propios temas de alertas. */
     private void authorizeSubscription(StompHeaderAccessor accessor) {
+        // Los temas son de toda la clínica: el ganadero no se suscribe (su portal consulta /api/granja).
+        if (accessor.getUser() instanceof UsernamePasswordAuthenticationToken token && token.getAuthorities()
+                .stream().anyMatch(a -> "ROLE_FARM_MANAGER".equals(a.getAuthority()))) {
+            throw new MessagingException("Suscripción no permitida");
+        }
         String destination = accessor.getDestination();
         Matcher matcher = destination == null ? null : CLINIC_TOPIC.matcher(destination);
         if (matcher == null || !matcher.matches()) {

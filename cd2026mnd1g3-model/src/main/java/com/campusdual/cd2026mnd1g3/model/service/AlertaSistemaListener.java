@@ -72,6 +72,12 @@ public class AlertaSistemaListener {
                 .orElse("animal " + animalId);
     }
 
+    /** Aviso escrito por una persona: parte del ganadero o mensaje del veterinario. */
+    public void createAviso(Long clinicaId, DestinatarioRol rol, TipoAlerta tipo, String titulo,
+                            String mensaje, Long explotacionId, Long animalId) {
+        saveAndPublish(clinicaId, rol, tipo, titulo, mensaje, LocalDateTime.now(), explotacionId, animalId);
+    }
+
     public void createStockAlert(Long clinicaId, Long explotacionId, Long animalId, String message) {
         saveAndPublish(clinicaId, DestinatarioRol.CLINIC_ADMIN, TipoAlerta.STOCK_BAJO,
                 "Stock bajo", message, LocalDateTime.now(), explotacionId, animalId);

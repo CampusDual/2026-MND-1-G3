@@ -433,14 +433,26 @@ public class GanaderiaHierarchyServiceImpl implements GanaderiaHierarchyService 
                 .orElseThrow(() -> new ResourceNotFoundException("Animal", animalId));
         boolean saleAConsumo = request.motivo() == MotivoBaja.VENTA || request.motivo() == MotivoBaja.SACRIFICIO;
         LocalDate fin = animal.getFechaFinRetirada();
-        if (saleAConsumo && animal.getEstadoSanitario() == EstadoSanitario.EN_RETIRADA_MEDICAMENTO
-                && (fin == null || fin.isAfter(request.fecha()))) {
+        // Manda la fecha: cambiar el estado (enfermo, cuarentena) no acorta la retirada.
+        boolean enRetirada = fin != null ? fin.isAfter(request.fecha())
+                : animal.getEstadoSanitario() == EstadoSanitario.EN_RETIRADA_MEDICAMENTO;
+        if (saleAConsumo && enRetirada) {
             // La retirada existe para esto: un animal medicado no puede ir a consumo antes de que termine.
             throw new IllegalArgumentException("El animal " + animal.getEarTag() + " está en retirada de medicamento"
                     + (fin == null ? " sin fecha de fin" : " hasta el " + fin.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
                     + ": no puede venderse ni sacrificarse antes.");
         }
-        // shortcut: la baja es del animal o lote entero; las bajas parciales de un lote no se contemplan, añadirlas si hacen falta.
+        int total = animal.getCantidadCabezas() == null ? 1 : animal.getCantidadCabezas();
+        Integer salen = request.cabezas();
+        if (salen != null && (salen < 1 || salen > total)) {
+            throw new IllegalArgumentException("Las cabezas deben estar entre 1 y " + total);
+        }
+        if (salen != null && salen < total) {
+            // shortcut: la baja parcial solo descuenta cabezas, sin asiento propio; añadir historial de bajas si se exige.
+            animal.setCantidadCabezas(total - salen);
+            animalRepository.save(animal);
+            return;
+        }
         animal.setFechaBaja(request.fecha());
         animal.setMotivoBaja(request.motivo());
         animalRepository.save(animal);

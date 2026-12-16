@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,8 +37,13 @@ public class UserController {
      * @return lista de usuarios
      */
     @GetMapping
-    public ResponseEntity<List<UserDto>> getAll() {
-        return ResponseEntity.ok(this.userService.findAll());
+    public ResponseEntity<List<UserDto>> getAll(Authentication authentication) {
+        List<UserDto> users = this.userService.findAll();
+        if (authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_FARM_MANAGER".equals(a.getAuthority()))) {
+            users = users.stream().filter(u -> u.getUsername().equals(authentication.getName())).toList();
+        }
+        return ResponseEntity.ok(users);
     }
 
     /**

@@ -311,6 +311,12 @@
           <button type="button" [class.active]="alertFilter() === 'todas'" [attr.aria-pressed]="alertFilter() === 'todas'" (click)="alertFilter.set('todas')">Todas ({{ farmAlerts().length }})</button>
         </div>
       </header>
+      <div class="farm-alert">
+        <label>Mensaje para el ganadero
+          <textarea #mensaje rows="2" maxlength="1000"></textarea>
+        </label>
+        <div class="alert-actions"><button type="button" (click)="sendMessage(mensaje)">Enviar</button></div>
+      </div>
       @if (visibleAlerts().length === 0) {
         <p class="empty">{{ alertFilter() === 'activas' ? 'No hay alertas activas en esta explotación.' : alertFilter() === 'programadas' ? 'No hay alertas programadas para fechas futuras.' : 'No hay alertas para esta explotación.' }}</p>
       } @else {
@@ -325,9 +331,6 @@
             <div class="alert-actions">
               <button type="button" [disabled]="alert.leida" (click)="markAlertRead(alert)">
                 {{ alert.leida ? 'Leída' : 'Marcar como leída' }}
-              </button>
-              <button type="button" [disabled]="alert.confirmadaPorGranja" (click)="confirmAlert(alert)">
-                {{ alert.confirmadaPorGranja ? 'Confirmada' : 'Confirmar ejecución en granja' }}
               </button>
             </div>
           </article>
@@ -388,6 +391,11 @@
         <label>Fecha
           <input type="date" [max]="hoy" [ngModel]="bajaFecha()" (ngModelChange)="bajaFecha.set($event)">
         </label>
+        @if ((animal.cantidadCabezas || 1) > 1) {
+          <label>Cabezas que salen (vacío: las {{ animal.cantidadCabezas }})
+            <input type="number" min="1" [max]="animal.cantidadCabezas ?? null" [ngModel]="bajaCabezas()" (ngModelChange)="bajaCabezas.set($event)">
+          </label>
+        }
         @if (bajaError()) { <p class="message error" role="alert">{{ bajaError() }}</p> }
         <div class="drawer-actions">
           <button type="button" class="baja-cancel" (click)="bajaAbierta.set(false)">Cancelar</button>

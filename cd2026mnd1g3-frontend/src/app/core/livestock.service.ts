@@ -6,7 +6,7 @@ export type AnimalHealthStatus = 'SANO' | 'EN_TRATAMIENTO' | 'EN_RETIRADA_MEDICA
 export type ProtocolEventType = 'VACUNACION' | 'TRATAMIENTO_MEDICO' | 'PARTO' | 'REVISION_PERIODICA';
 export type DestinatarioRol = 'VETERINARIAN' | 'FARM_MANAGER' | 'CLINIC_ADMIN';
 export type TipoAlerta = 'RECORDATORIO_CICLICO' | 'FIN_RETIRADA_MEDICAMENTO' | 'URGENCIA_ANIMAL_ENFERMO' | 'STOCK_BAJO'
-  | 'LOTE_POR_CADUCAR' | 'LOTE_CADUCADO';
+  | 'LOTE_POR_CADUCAR' | 'LOTE_CADUCADO' | 'PARTE_GANADERO' | 'MENSAJE_VETERINARIO';
 export type TipoMovimiento = 'ENTRADA_COMPRA' | 'SALIDA_GANADERIA' | 'SALIDA_CLINICA' | 'MERMA_CADUCIDAD' | 'AJUSTE_ANULACION';
 export type CategoriaPran = 'A' | 'B' | 'C' | 'D';
 
@@ -117,7 +117,9 @@ export class LivestockService {
   }
   alerts(): Observable<AlertaSistema[]> { return this.http.get<AlertaSistema[]>('/api/alertas'); }
   markAlertRead(id: number): Observable<AlertaSistema> { return this.http.post<AlertaSistema>(`/api/alertas/${id}/leida`, {}); }
-  confirmAlert(id: number): Observable<AlertaSistema> { return this.http.post<AlertaSistema>(`/api/alertas/${id}/confirmar-granja`, {}); }
+  sendFarmMessage(farmId: number, texto: string): Observable<void> {
+    return this.http.post<void>(`/api/explotaciones/${farmId}/mensajes`, { texto });
+  }
   createProtocol(protocol: ProtocolEvent): Observable<ProtocolEvent> { return this.http.post<ProtocolEvent>('/api/protocolos', protocol); }
   updateAnimalStatus(id: number, status: AnimalHealthStatus, notes: string): Observable<void> {
     const params = { estado: status, notas: notes };

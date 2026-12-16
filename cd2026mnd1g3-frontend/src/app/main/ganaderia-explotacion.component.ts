@@ -52,7 +52,9 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   URGENCIA_ANIMAL_ENFERMO: 'Urgencia',
   STOCK_BAJO: 'Stock bajo',
   LOTE_POR_CADUCAR: 'Lote por caducar',
-  LOTE_CADUCADO: 'Lote caducado'
+  LOTE_CADUCADO: 'Lote caducado',
+  PARTE_GANADERO: 'Aviso del ganadero',
+  MENSAJE_VETERINARIO: 'Mensaje enviado'
 };
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -208,7 +210,8 @@ export class GanaderiaExplotacionComponent {
   readonly statusNotes = signal('');
   readonly farmAlerts = computed(() => this.alerts().filter(alert => alert.explotacionId === this.farmId()));
   // «Activas» son las sin leer cuya fecha ya llegó (las que cuenta el indicador de la cabecera); las futuras son «programadas».
-  readonly activeFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && this.isDue(alert)));
+  readonly activeFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && this.isDue(alert)
+    && alert.tipoAlerta !== 'MENSAJE_VETERINARIO'));
   readonly scheduledFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && !this.isDue(alert)));
   readonly alertFilter = signal<'activas' | 'programadas' | 'todas'>('activas');
   readonly visibleAlerts = computed(() => {
@@ -854,17 +857,19 @@ export class GanaderiaExplotacionComponent {
     return status ? PROTOCOL_STATUS_LABELS[status] ?? status : '—';
   }
 
+  sendMessage(input: HTMLTextAreaElement): void {
+    const text = input.value.trim();
+    if (!text) return;
+    this.livestock.sendFarmMessage(this.farmId(), text).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => input.value = '',
+      error: () => this.error.set('No se pudo enviar el mensaje.')
+    });
+  }
+
   markAlertRead(alert: AlertaSistema): void {
     this.livestock.markAlertRead(alert.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: updated => this.alertService.setInitialAlerts([updated]),
       error: () => this.error.set('No se pudo marcar la alerta como leída.')
-    });
-  }
-
-  confirmAlert(alert: AlertaSistema): void {
-    this.livestock.confirmAlert(alert.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: updated => this.alertService.setInitialAlerts([updated]),
-      error: () => this.error.set('No se pudo confirmar la ejecución en granja.')
     });
   }
 
@@ -975,18 +980,20 @@ export class GanaderiaExplotacionComponent {
   readonly bajaMotivo = signal<MotivoBaja>('MUERTE');
   readonly bajaFecha = signal(todayLocal());
   readonly bajaError = signal('');
+  readonly bajaCabezas = signal<number | null>(null);
   readonly hoy = todayLocal();
 
   abrirBaja(): void {
     this.bajaMotivo.set('MUERTE');
     this.bajaFecha.set(todayLocal());
     this.bajaError.set('');
+    this.bajaCabezas.set(null);
     this.bajaAbierta.set(true);
   }
 
   darDeBaja(animal: GanaderiaAnimal): void {
     this.bajaError.set('');
-    this.service.darDeBaja(this.farmId(), animal.id, { motivo: this.bajaMotivo(), fecha: this.bajaFecha() })
+    this.service.darDeBaja(this.farmId(), animal.id, { motivo: this.bajaMotivo(), fecha: this.bajaFecha(), cabezas: this.bajaCabezas() })
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: () => {
           this.toast.success(`Baja registrada: ${animal.earTag}.`);

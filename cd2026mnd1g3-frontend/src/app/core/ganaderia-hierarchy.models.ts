@@ -79,6 +79,7 @@ export interface GanaderiaAnimal {
 export type MotivoBaja = 'MUERTE' | 'VENTA' | 'SACRIFICIO' | 'TRASLADO';
 
 export interface BajaAnimalRequest {
+  cabezas?: number | null;
   motivo: MotivoBaja;
   fecha: string;
 }

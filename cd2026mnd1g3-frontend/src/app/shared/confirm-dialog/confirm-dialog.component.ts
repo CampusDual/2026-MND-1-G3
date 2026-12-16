@@ -90,7 +90,7 @@ export class ConfirmDialogComponent {
   }
 
   private inheritClinicTokens(): void {
-    const clinicShell = this.document.querySelector('.clinic-shell');
+    const clinicShell = this.document.querySelector('.clinic-shell, .farm-shell, .vetora-page');
     const computedStyles = this.document.defaultView?.getComputedStyle(clinicShell ?? this.document.documentElement);
     if (!computedStyles) return;
     const overlayContainer = this.document.querySelector('.cdk-overlay-container');

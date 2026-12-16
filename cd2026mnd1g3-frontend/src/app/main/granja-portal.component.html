@@ -1,0 +1,170 @@
+<div class="vetora-page granja">
+  <header class="bar">
+    <div>
+      <small>Mi explotación</small>
+      <h1>{{ data()?.nombre ?? 'Cargando…' }}</h1>
+      @if (data(); as d) { <small>REGA {{ d.rega }}</small> }
+    </div>
+    <button type="button" (click)="logout()">Cerrar sesión</button>
+  </header>
+
+  <main>
+    @if (loadError()) { <p class="error" role="alert">{{ loadError() }}</p> }
+
+    @if (data(); as d) {
+      <dl class="kpis">
+        <div><dt>Cabezas</dt><dd>{{ cabezas() }}</dd></div>
+        <div [class.warn]="enfermos() > 0"><dt>Enfermas</dt><dd>{{ enfermos() }}</dd></div>
+        <div [class.warn]="d.retiradas.length > 0"><dt>En retirada</dt><dd>{{ d.retiradas.length }}</dd></div>
+        <div><dt>Actuaciones pendientes</dt><dd>{{ pendientes().length }}</dd></div>
+      </dl>
+
+      <div class="grid">
+        <section>
+          <h2 id="avisar">Avisar al veterinario</h2>
+          <div class="types" role="group" aria-label="Qué ha pasado">
+            <button type="button" [attr.aria-pressed]="tipo() === 'ENFERMO'" (click)="tipo.set('ENFERMO')">Animal enfermo</button>
+            <button type="button" [attr.aria-pressed]="tipo() === 'NACIMIENTO'" (click)="tipo.set('NACIMIENTO')">Nacimiento</button>
+            <button type="button" [attr.aria-pressed]="tipo() === 'BAJA'" (click)="tipo.set('BAJA')">Baja</button>
+            <button type="button" [attr.aria-pressed]="tipo() === 'CONSULTA'" (click)="tipo.set('CONSULTA')">Consulta</button>
+          </div>
+          <form [formGroup]="form" (ngSubmit)="send()">
+            @if (tipo() !== 'CONSULTA') {
+              <label>Crotal
+                <input formControlName="crotal" maxlength="40" [attr.list]="tipo() === 'NACIMIENTO' ? null : 'crotales'">
+              </label>
+              <datalist id="crotales">
+                @for (a of d.animales; track a.crotal) { <option [value]="a.crotal">{{ a.nombre }}</option> }
+              </datalist>
+            }
+            @if (tipo() === 'NACIMIENTO') { <label>Nombre (opcional)<input formControlName="nombre" maxlength="100"></label>
+              <label>Fecha de nacimiento (vacío: hoy)<input type="date" formControlName="fechaNacimiento"></label>
+            }
+            @if (tipo() === 'BAJA') {
+              <label>Cabezas (solo si es un lote)<input type="number" min="1" formControlName="cabezas"></label>
+              <label>Motivo
+                <select formControlName="motivo">
+                  <option value="MUERTE">Muerte</option>
+                  <option value="VENTA">Venta</option>
+                  <option value="SACRIFICIO">Sacrificio</option>
+                  <option value="TRASLADO">Traslado</option>
+                </select>
+              </label>
+            }
+            <label>{{ tipo() === 'CONSULTA' ? '¿Qué quieres consultar?' : 'Detalle (opcional)' }}
+              <textarea formControlName="detalle" rows="3" maxlength="500"></textarea>
+            </label>
+            @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
+            <p class="ok" role="status">{{ sent() }}</p>
+            <button class="primary" type="submit" [disabled]="sending()">{{ sending() ? 'Enviando…' : 'Enviar aviso' }}</button>
+          </form>
+        </section>
+
+        <section>
+          <h2>Del veterinario</h2>
+          @for (a of recibidos(); track a.id) {
+            <article>
+              <div><strong>{{ a.titulo }}</strong><p>{{ a.mensaje }}</p><small>{{ a.fechaProgramada | date:'dd/MM HH:mm' }}</small></div>
+              @if (a.confirmadaPorGranja) { <small>Hecho</small> } @else { <button type="button" (click)="done(a)">Marcar hecho</button> }
+            </article>
+          } @empty { <p class="empty">Sin mensajes.</p> }
+
+          <h2>Mis avisos</h2>
+          @for (a of enviados(); track a.id) {
+            <article>
+              <div><strong>{{ a.titulo }}</strong><p>{{ a.mensaje }}</p><small>{{ a.fechaProgramada | date:'dd/MM HH:mm' }}</small></div>
+              <small [class.ok]="a.leida">{{ a.leida ? 'Visto por el veterinario' : 'Enviado' }}</small>
+            </article>
+          } @empty { <p class="empty">Todavía no has avisado de nada.</p> }
+        </section>
+
+        <section>
+          <h2>No enviar a producción</h2>
+          @for (r of d.retiradas; track r.animalId) {
+            <article>
+              <div><strong>{{ r.crotal }} {{ r.nombre }}</strong><p>{{ r.medicamento || 'Medicamento sin indicar' }}</p></div>
+              <small>@if (r.fechaFin) { hasta {{ r.fechaFin | date:'dd/MM' }} } @else { sin fecha de fin }</small>
+            </article>
+          } @empty { <p class="empty">Ningún animal en retirada.</p> }
+
+          <h2>Próximas actuaciones</h2>
+          @for (p of pendientes(); track p.id) {
+            <article><div><strong>{{ p.title }}</strong><p>{{ p.animalEarTag || 'Toda la explotación' }}</p></div><small>{{ p.applicationDate | date:'dd/MM' }}</small></article>
+          } @empty { <p class="empty">Nada programado.</p> }
+
+          <h2>Último hecho por el veterinario</h2>
+          @for (p of hechos(); track p.id) {
+            <article><div><strong>{{ p.title }}</strong><p>{{ p.animalEarTag || 'Toda la explotación' }}</p></div><small>{{ p.applicationDate | date:'dd/MM' }}</small></article>
+          } @empty { <p class="empty">Sin actuaciones.</p> }
+        </section>
+
+      </div>
+
+      <app-granja-entrada [propios]="propios()" [subtipos]="subtipos()" [ubicaciones]="ubicaciones()" (enviada)="refresh()" />
+
+      <section class="animales" aria-labelledby="mis-animales">
+        <h2 id="mis-animales">Mis animales</h2>
+        <div class="chips" role="group" aria-label="Filtrar por estado sanitario">
+          <button type="button" [attr.aria-pressed]="!filtroEstado()" (click)="filtrar('filtroEstado', '')">Todos ({{ cabezas() }})</button>
+          @for (e of estados(); track e.key) {
+            <button type="button" [attr.aria-pressed]="filtroEstado() === e.key" (click)="filtrar('filtroEstado', e.key)">{{ estado(e.key) }} ({{ e.total }})</button>
+          }
+        </div>
+        <div class="filtros">
+          <label>Buscar por crotal o nombre<input type="search" [value]="search()" (input)="filtrar('search', $any($event.target).value)"></label>
+          <label>Subtipo
+            <select (change)="filtrar('filtroSubtipo', $any($event.target).value)">
+              <option value="" [selected]="!filtroSubtipo()">Todos</option>
+              @for (v of subtipos(); track v) { <option [value]="v" [selected]="filtroSubtipo() === v">{{ v }}</option> }
+            </select>
+          </label>
+          <label>Ubicación
+            <select (change)="filtrar('filtroUbicacion', $any($event.target).value)">
+              <option value="" [selected]="!filtroUbicacion()">Todas</option>
+              @for (v of ubicaciones(); track v) { <option [value]="v" [selected]="filtroUbicacion() === v">{{ v }}</option> }
+            </select>
+          </label>
+          @if (hayFiltros()) { <button type="button" (click)="limpiar()">Quitar filtros</button> }
+        </div>
+        <p class="empty" role="status">{{ filtrados().length }} de {{ d.animales.length }} registros</p>
+        <div class="tabla" tabindex="0" role="region" aria-label="Tabla de animales">
+          <table>
+            <thead>
+              <tr>
+                @for (c of columnas; track c.key) {
+                  <th [attr.aria-sort]="orden().key === c.key ? (orden().asc ? 'ascending' : 'descending') : null">
+                    <button type="button" (click)="ordenar(c.key)">{{ c.label }}{{ orden().key === c.key ? (orden().asc ? ' ↑' : ' ↓') : '' }}</button>
+                  </th>
+                }
+                <th><span class="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (a of visibles(); track a.crotal) {
+                <tr>
+                  <td><strong>{{ a.crotal }}</strong></td>
+                  <td>{{ a.nombre || '—' }}</td>
+                  <td>{{ a.subtipo || '—' }}</td>
+                  <td>{{ a.ubicacion || '—' }}</td>
+                  <td>{{ (a.nacimiento | date:'dd/MM/yyyy') || '—' }}</td>
+                  <td>{{ a.cabezas }}</td>
+                  <td [class.alert]="a.estado !== 'SANO'">{{ estado(a.estado) }}@if (a.finRetirada) { · hasta {{ a.finRetirada | date:'dd/MM' }} }</td>
+                  <td><button type="button" (click)="avisarSobre(a)" [attr.aria-label]="'Avisar sobre ' + a.crotal">Avisar</button></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="8" class="empty">Ningún animal coincide con esos filtros.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (paginas() > 1) {
+          <div class="paginas">
+            <button type="button" [disabled]="paginaActual() === 0" (click)="irA(paginaActual() - 1)">Anterior</button>
+            <span>Página {{ paginaActual() + 1 }} de {{ paginas() }}</span>
+            <button type="button" [disabled]="paginaActual() + 1 === paginas()" (click)="irA(paginaActual() + 1)">Siguiente</button>
+          </div>
+        }
+      </section>
+    }
+  </main>
+</div>

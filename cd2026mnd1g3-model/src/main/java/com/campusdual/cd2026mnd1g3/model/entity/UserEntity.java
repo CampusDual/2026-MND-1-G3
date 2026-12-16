@@ -49,6 +49,14 @@ public class UserEntity {
     @Column(name = "clinica_id", nullable = false)
     private Long clinicaId = 1L;
 
+    /** Explotación propia del usuario ganadero; null para el personal de la clínica. */
+    @Column(name = "farm_id")
+    private Long farmId;
+
+    public Long getFarmId() { return farmId; }
+
+    public void setFarmId(Long farmId) { this.farmId = farmId; }
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "user_roles",

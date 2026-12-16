@@ -46,6 +46,18 @@ export class GanaderiaHudComponent {
 
   constructor() {
     this.alertService.connect();
+    // Los partes que llegan con la pantalla abierta se anuncian al momento.
+    const openedAt = Date.now();
+    let lastAnnounced = 0;
+    this.alertService.alerts.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(alerts => {
+      const fresh = alerts.find(a => a.id > lastAnnounced && !a.leida && a.destinatarioRol === 'VETERINARIAN'
+        && (a.tipoAlerta === 'PARTE_GANADERO' || a.tipoAlerta === 'URGENCIA_ANIMAL_ENFERMO')
+        && new Date(a.fechaProgramada).getTime() >= openedAt);
+      if (fresh) {
+        lastAnnounced = fresh.id;
+        this.toast.success(`${fresh.titulo}: ${fresh.mensaje}`);
+      }
+    });
     this.livestock.alerts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: alerts => this.alertService.setInitialAlerts(alerts),
       error: () => this.toast.error('No se pudieron cargar las alertas.')

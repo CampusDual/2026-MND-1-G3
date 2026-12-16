@@ -1,0 +1,68 @@
+<section class="entrada" aria-labelledby="entrada-titulo">
+  <h2 id="entrada-titulo">Entrada de ganado</h2>
+  <p class="empty">Los animales entran en cuarentena hasta que tu veterinario los revise. Lo que escribas se guarda en este dispositivo.</p>
+
+  <div class="filtros">
+    <label>Fecha de llegada (vacío: hoy)<input type="date" [value]="borrador().fecha" (input)="cambiar('fecha', $any($event.target).value)"></label>
+    <label>REGA de origen<input maxlength="40" [value]="borrador().origen" (input)="cambiar('origen', $any($event.target).value)"></label>
+    <label>Número de guía<input maxlength="60" [value]="borrador().guia" (input)="cambiar('guia', $any($event.target).value)"></label>
+    <label>Subtipo<input maxlength="40" list="entrada-subtipos" [value]="borrador().subtipo" (input)="cambiar('subtipo', $any($event.target).value)"></label>
+    <label>Ubicación<input maxlength="80" list="entrada-ubicaciones" [value]="borrador().ubicacion" (input)="cambiar('ubicacion', $any($event.target).value)"></label>
+    <label>Cabezas según la guía<input type="number" min="1" [value]="borrador().esperados" (input)="cambiar('esperados', $any($event.target).value)"></label>
+  </div>
+  <datalist id="entrada-subtipos">@for (v of subtipos(); track v) { <option [value]="v"></option> }</datalist>
+  <datalist id="entrada-ubicaciones">@for (v of ubicaciones(); track v) { <option [value]="v"></option> }</datalist>
+
+  <div class="chips" role="group" aria-label="Cómo se identifican">
+    <button type="button" [attr.aria-pressed]="!borrador().lote" (click)="cambiar('lote', false)">Un crotal por animal</button>
+    <button type="button" [attr.aria-pressed]="borrador().lote" (click)="cambiar('lote', true)">Lote con un código</button>
+  </div>
+  <div class="filtros">
+    <label>{{ borrador().lote ? 'Código del lote' : 'Crotales: pega, lee con el lector o escribe uno por línea' }}
+      <textarea rows="5" autocapitalize="characters" spellcheck="false" [value]="borrador().lista"
+        (input)="cambiar('lista', $any($event.target).value)"></textarea>
+    </label>
+    @if (borrador().lote) {
+      <label>Cabezas del lote<input type="number" min="1" [value]="borrador().cabezas" (input)="cambiar('cabezas', $any($event.target).value)"></label>
+    }
+  </div>
+
+  <p role="status"><strong>{{ llegados() }} cabezas listas</strong>
+    @if (repetidos()) { · {{ repetidos() }} repetidos, se cuentan una vez }
+    @if (borrador().lote && revision().length > 1) { · un lote lleva un solo código }
+  </p>
+
+  @if (revision().length) {
+    <div class="tabla revision" tabindex="0" role="region" aria-label="Revisión antes de enviar">
+      <table>
+        <tbody>
+          @for (r of revision(); track r.crotal) {
+            <tr>
+              <td><strong>{{ r.crotal }}</strong></td>
+              <td [class.alert]="r.fallo">{{ r.fallo || 'Correcto' }}</td>
+              <td>
+                @if (!r.fallo) {
+                  <label class="check"><input type="checkbox" [checked]="r.enfermo" (change)="marcarEnfermo(r.crotal, $any($event.target).checked)"> Llega enfermo</label>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (difiere()) {
+    <label>La guía dice {{ borrador().esperados }} y hay {{ llegados() }}. ¿Qué ha pasado?
+      <input maxlength="200" [value]="borrador().motivoDiferencia" (input)="cambiar('motivoDiferencia', $any($event.target).value)">
+    </label>
+  }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (resultado(); as r) {
+    <p class="ok" role="status">{{ r.registrados.length }} registrados y avisado tu veterinario.</p>
+    @for (x of r.rechazados; track x.crotal) { <p class="error">{{ x.crotal }}: {{ x.motivo }}</p> }
+  }
+  <button class="primary" type="button" [disabled]="!listo() || sending()" (click)="enviar()">
+    {{ sending() ? 'Enviando…' : 'Registrar entrada' }}
+  </button>
+</section>
