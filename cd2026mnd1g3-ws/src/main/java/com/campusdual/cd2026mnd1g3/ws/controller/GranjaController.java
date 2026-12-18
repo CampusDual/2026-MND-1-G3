@@ -43,6 +43,26 @@ public class GranjaController {
         service.confirmar(auth.getName(), id);
     }
 
+    @GetMapping("/api/explotaciones/{farmId}/entradas")
+    public java.util.List<com.campusdual.cd2026mnd1g3.api.dto.EntradaPendienteDto> pendientes(@PathVariable Long farmId) {
+        return service.entradasPendientes(tenantContext.getClinicaId(), farmId);
+    }
+
+    @PostMapping("/api/explotaciones/{farmId}/entradas/validar")
+    public void validar(@PathVariable Long farmId, @RequestBody java.util.List<Long> animalIds) {
+        service.validarEntrada(tenantContext.getClinicaId(), farmId, animalIds);
+    }
+
+    @PostMapping("/api/granja/avisos/{id}/anular")
+    public void anularParte(Authentication auth, @PathVariable Long id) {
+        service.anularParte(auth.getName(), id);
+    }
+
+    @PostMapping("/api/alertas/{id}/anular")
+    public void anularMensaje(@PathVariable Long id) {
+        service.anularMensaje(tenantContext.getClinicaId(), id);
+    }
+
     @PostMapping("/api/explotaciones/{farmId}/mensajes")
     @ResponseStatus(HttpStatus.CREATED)
     public void mensaje(@PathVariable Long farmId, @RequestBody Map<String, String> body) {

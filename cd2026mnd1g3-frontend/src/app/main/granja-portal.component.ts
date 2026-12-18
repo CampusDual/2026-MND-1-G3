@@ -67,6 +67,7 @@ export class GranjaPortalComponent {
   readonly sending = signal(false);
   readonly search = signal('');
   readonly tipo = signal<TipoParte>('ENFERMO');
+  readonly vista = signal<'hoy' | 'animales' | 'entradas'>('hoy');
 
   readonly form = inject(FormBuilder).nonNullable.group({ crotal: '', nombre: '', fechaNacimiento: '', motivo: 'MUERTE', cabezas: null as unknown as number, detalle: '' });
 
@@ -134,11 +135,12 @@ export class GranjaPortalComponent {
 
   /** Lleva el crotal al formulario para no tener que copiarlo. */
   avisarSobre(animal: AnimalGranja): void {
+    this.vista.set('hoy');
     this.tipo.set('ENFERMO');
     this.sent.set('');
     this.formError.set('');
     this.form.patchValue({ crotal: animal.crotal });
-    document.getElementById('avisar')?.scrollIntoView({ behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   private valores(campo: 'subtipo' | 'ubicacion'): string[] {
@@ -204,6 +206,20 @@ export class GranjaPortalComponent {
     this.http.post(`/api/granja/avisos/${alert.id}/hecho`, {}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => this.refresh(),
       error: () => this.formError.set('No se pudo confirmar.')
+    });
+  }
+
+  annul(alert: AlertaSistema): void {
+    const sigueEnfermo = alert.titulo.startsWith('Animal enfermo')
+      ? ' El animal seguirá como enfermo hasta que tu veterinario lo revise.' : '';
+    this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: '¿Anular el aviso?',
+        description: 'Tu veterinario lo seguirá viendo, marcado como anulado.' + sigueEnfermo,
+        confirmLabel: 'Anular',
+        onConfirm: () => this.http.post(`/api/granja/avisos/${alert.id}/anular`, {}).pipe(
+          tap(() => this.refresh()), map(() => undefined))
+      }
     });
   }
 

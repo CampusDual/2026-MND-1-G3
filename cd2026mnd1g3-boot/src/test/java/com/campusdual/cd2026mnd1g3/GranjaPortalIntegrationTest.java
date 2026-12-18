@@ -83,6 +83,17 @@ class GranjaPortalIntegrationTest {
         var nuevo = animals.findByEarTagIgnoreCase("COMPRA1").orElseThrow();
         assertEquals(EstadoSanitario.CUARENTENA, nuevo.getEstadoSanitario());
 
+        // El veterinario ve la entrada pendiente y la valida.
+        mvc.perform(get("/api/explotaciones/" + farmId + "/entradas").with(vet))
+                .andExpect(jsonPath("$[0].animales[0].llegoEnfermo").value(true));
+        mvc.perform(post("/api/explotaciones/" + farmId + "/entradas/validar").with(farmer)
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + nuevo.getId() + "]"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/explotaciones/" + farmId + "/entradas/validar").with(vet)
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + nuevo.getId() + "]"))
+                .andExpect(status().isOk());
+        assertEquals(EstadoSanitario.SANO, nuevo.getEstadoSanitario());
+
         // Un animal vendido vuelve con su misma ficha.
         nuevo.setFechaBaja(java.time.LocalDate.now());
         nuevo.setMotivoBaja(com.campusdual.cd2026mnd1g3.api.enums.MotivoBaja.VENTA);
@@ -91,6 +102,79 @@ class GranjaPortalIntegrationTest {
                 .andExpect(jsonPath("$.registrados.length()").value(1));
         assertEquals(nuevo.getId(), animals.findByEarTagIgnoreCase("COMPRA1").orElseThrow().getId());
         org.junit.jupiter.api.Assertions.assertNull(nuevo.getFechaBaja());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void scheduledVisitIsAnnouncedToTheFarmer() throws Exception {
+        var visita = new com.campusdual.cd2026mnd1g3.api.dto.ProtocolEventDto();
+        visita.setEventType(com.campusdual.cd2026mnd1g3.api.enums.EventType.REVISION_PERIODICA);
+        visita.setTitle("visita-de-prueba");
+        visita.setApplicationDate(java.time.LocalDate.now().plusDays(2));
+        visita.setWithdrawalDays(0);
+        visita.setNextCycleDays(0);
+        visita.setFarmId(users.findByUsername("ganadero").orElseThrow().getFarmId());
+        protocols.registrarProtocolo(1L, visita);
+        mvc.perform(get("/api/granja").with(farmer))
+                .andExpect(jsonPath("$.avisos[?(@.titulo == 'Visita programada')]").isNotEmpty());
+    }
+
+    @Autowired
+    private com.campusdual.cd2026mnd1g3.model.service.InventarioService inventario;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void plannedTreatmentUsesStockOnlyWhenApplied() {
+        var medicamento = inventario.crearMedicamento(1L, new com.campusdual.cd2026mnd1g3.api.dto.MedicamentoRequestDto(
+                "prueba-stock", "prueba", "VACUNO", com.campusdual.cd2026mnd1g3.api.enums.CategoriaPran.C, 0, 0d));
+        var lote = inventario.registrarEntrada(1L, new com.campusdual.cd2026mnd1g3.api.dto.EntradaStockRequestDto(
+                medicamento.id(), "PRUEBA-1", java.time.LocalDate.now().plusYears(1), null, 10d));
+        double antes = lote.stockActual();
+        var dto = new com.campusdual.cd2026mnd1g3.api.dto.ProtocolEventDto();
+        dto.setEventType(com.campusdual.cd2026mnd1g3.api.enums.EventType.VACUNACION);
+        dto.setTitle("programado");
+        dto.setApplicationDate(java.time.LocalDate.now().plusDays(3));
+        dto.setWithdrawalDays(0);
+        dto.setNextCycleDays(0);
+        dto.setFarmId(users.findByUsername("ganadero").orElseThrow().getFarmId());
+        dto.setLoteStockId(lote.id());
+        dto.setCantidadUsada(2.0);
+
+        Long id = protocols.registrarProtocolo(1L, dto).getId();
+        assertEquals(antes, stock(lote.id()));
+
+        protocols.marcarAplicado(1L, id);
+        protocols.marcarAplicado(1L, id);
+        assertEquals(antes - 2, stock(lote.id()));
+    }
+
+    private double stock(Long loteId) {
+        return inventario.findLotes(1L).stream().filter(l -> l.id().equals(loteId)).findFirst().orElseThrow().stockActual();
+    }
+
+    @Autowired
+    private com.campusdual.cd2026mnd1g3.model.repository.AlertaSistemaRepository alertas;
+
+    @Test
+    void eachSideAnnulsOnlyItsOwnMessages() throws Exception {
+        Long farmId = users.findByUsername("ganadero").orElseThrow().getFarmId();
+        mvc.perform(post("/api/granja/partes").with(farmer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipo\":\"CONSULTA\",\"detalle\":\"para-anular\"}")).andExpect(status().isCreated());
+        mvc.perform(post("/api/explotaciones/" + farmId + "/mensajes").with(vet).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"texto\":\"del-veterinario\"}")).andExpect(status().isCreated());
+        Long parte = id("para-anular");
+        Long mensaje = id("del-veterinario");
+
+        mvc.perform(post("/api/alertas/" + parte + "/anular").with(vet)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/granja/avisos/" + mensaje + "/anular").with(farmer)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/granja/avisos/" + parte + "/anular").with(farmer)).andExpect(status().isOk());
+        mvc.perform(post("/api/alertas/" + mensaje + "/anular").with(vet)).andExpect(status().isOk());
+        mvc.perform(post("/api/alertas/" + mensaje + "/anular").with(vet)).andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertTrue(alertas.findById(parte).orElseThrow().isAnulada());
+    }
+
+    private Long id(String texto) {
+        return alertas.findAll().stream().filter(a -> a.getMensaje().equals(texto)).findFirst().orElseThrow().getId();
     }
 
     @Test

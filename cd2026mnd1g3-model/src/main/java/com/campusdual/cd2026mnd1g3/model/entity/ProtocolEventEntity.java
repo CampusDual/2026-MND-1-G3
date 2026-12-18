@@ -58,6 +58,19 @@ public class ProtocolEventEntity {
     public void setNextCycleDays(Integer nextCycleDays) { this.nextCycleDays = nextCycleDays; }
     public EventStatus getStatus() { return status; }
     public void setStatus(EventStatus status) { this.status = status; }
+
+    /** Uso de stock pendiente mientras el protocolo no se aplica. */
+    @Column(name = "planned_lot_id")
+    private Long plannedLotId;
+    @Column(name = "planned_quantity")
+    private Double plannedQuantity;
+
+    public Long getPlannedLotId() { return plannedLotId; }
+    public Double getPlannedQuantity() { return plannedQuantity; }
+    public void planStock(Long lotId, Double quantity) {
+        this.plannedLotId = lotId;
+        this.plannedQuantity = quantity;
+    }
     public AnimalEntity getAnimal() { return animal; }
     public void setAnimal(AnimalEntity animal) { this.animal = animal; }
     public FarmEntity getFarm() { return farm; }

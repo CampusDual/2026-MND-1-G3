@@ -23,6 +23,8 @@
     </dl>
   }
 
+  <app-entradas-pendientes [farmId]="farmId()" (validada)="retry()" />
+
   <nav class="tabs" aria-label="Secciones de la explotación">
     <button type="button" [class.active]="tab() === 'animales'" [attr.aria-current]="tab() === 'animales' ? 'page' : null" (click)="setTab('animales')">Animales</button>
     <button type="button" [class.active]="tab() === 'protocolos'" [attr.aria-current]="tab() === 'protocolos' ? 'page' : null" (click)="setTab('protocolos')">Protocolos@if (farmPendingActions() > 0) { <span class="tab-count" [attr.aria-label]="farmPendingActions() + ' pendientes'">{{ farmPendingActions() }}</span> }</button>
@@ -321,14 +323,21 @@
         <p class="empty">{{ alertFilter() === 'activas' ? 'No hay alertas activas en esta explotación.' : alertFilter() === 'programadas' ? 'No hay alertas programadas para fechas futuras.' : 'No hay alertas para esta explotación.' }}</p>
       } @else {
         @for (alert of visibleAlerts(); track alert.id) {
-          <article class="farm-alert" [class.unread]="!alert.leida">
+          <article class="farm-alert" [class.unread]="!alert.leida && !alert.anulada" [style.opacity]="alert.anulada ? 0.6 : 1">
             <div>
               <small>{{ alertTypeLabel(alert.tipoAlerta) }} · para {{ roleLabel(alert.destinatarioRol) }} · {{ alert.fechaProgramada | date:'dd/MM/yyyy' }}</small>
               <h3>{{ alert.titulo }}</h3>
               <p>{{ alert.mensaje }}</p>
               @if (alert.confirmadaPorGranja) { <strong>Confirmada por granja</strong> }
+              @if (alert.anulada) { <strong>Anulado</strong> }
             </div>
             <div class="alert-actions">
+              @if (alert.anulable && alert.tipoAlerta === 'MENSAJE_VETERINARIO') {
+                <details>
+                  <summary aria-label="Opciones del mensaje">⋯</summary>
+                  <button type="button" (click)="annul(alert)">Anular</button>
+                </details>
+              }
               <button type="button" [disabled]="alert.leida" (click)="markAlertRead(alert)">
                 {{ alert.leida ? 'Leída' : 'Marcar como leída' }}
               </button>

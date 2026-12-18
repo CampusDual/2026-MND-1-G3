@@ -78,6 +78,15 @@ public class AlertaSistemaListener {
         saveAndPublish(clinicaId, rol, tipo, titulo, mensaje, LocalDateTime.now(), explotacionId, animalId);
     }
 
+    /** Marca el mensaje como anulado (nunca se borra) y lo vuelve a publicar para que el otro lado lo vea. */
+    public void anular(AlertaSistemaEntity mensaje) {
+        if (!mensaje.esAnulable()) {
+            throw new IllegalArgumentException("Este aviso no se puede anular");
+        }
+        mensaje.setAnulada(true);
+        eventPublisher.publishEvent(new AlertaSistemaCreadaEvent(toDto(repository.save(mensaje))));
+    }
+
     public void createStockAlert(Long clinicaId, Long explotacionId, Long animalId, String message) {
         saveAndPublish(clinicaId, DestinatarioRol.CLINIC_ADMIN, TipoAlerta.STOCK_BAJO,
                 "Stock bajo", message, LocalDateTime.now(), explotacionId, animalId);
@@ -121,6 +130,7 @@ public class AlertaSistemaListener {
     private AlertaSistemaDto toDto(AlertaSistemaEntity e) {
         return new AlertaSistemaDto(e.getId(), e.getClinicaId(), e.getDestinatarioRol(),
                 e.getTipoAlerta(), e.getTitulo(), e.getMensaje(), e.getFechaProgramada(),
-                e.isLeida(), e.isConfirmadaPorGranja(), e.getExplotacionId(), e.getAnimalId());
+                e.isLeida(), e.isConfirmadaPorGranja(), e.getExplotacionId(), e.getAnimalId(),
+                e.isAnulada(), e.esAnulable());
     }
 }

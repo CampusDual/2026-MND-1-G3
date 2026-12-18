@@ -7,5 +7,6 @@ public enum Species {
     OVINO,
     VACUNO_CEBO,
     CAPRINO,
-    MIXTO
+    MIXTO,
+    AVICOLA
 }

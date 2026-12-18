@@ -19,7 +19,13 @@
         <div><dt>Actuaciones pendientes</dt><dd>{{ pendientes().length }}</dd></div>
       </dl>
 
-      <div class="grid">
+      <nav class="pestanas" aria-label="Secciones">
+        <button type="button" [attr.aria-pressed]="vista() === 'hoy'" (click)="vista.set('hoy')">Hoy</button>
+        <button type="button" [attr.aria-pressed]="vista() === 'animales'" (click)="vista.set('animales')">Animales</button>
+        <button type="button" [attr.aria-pressed]="vista() === 'entradas'" (click)="vista.set('entradas')">Entradas</button>
+      </nav>
+
+      <div class="grid" [hidden]="vista() !== 'hoy'">
         <section>
           <h2 id="avisar">Avisar al veterinario</h2>
           <div class="types" role="group" aria-label="Qué ha pasado">
@@ -63,17 +69,23 @@
         <section>
           <h2>Del veterinario</h2>
           @for (a of recibidos(); track a.id) {
-            <article>
+            <article [class.anulado]="a.anulada">
               <div><strong>{{ a.titulo }}</strong><p>{{ a.mensaje }}</p><small>{{ a.fechaProgramada | date:'dd/MM HH:mm' }}</small></div>
-              @if (a.confirmadaPorGranja) { <small>Hecho</small> } @else { <button type="button" (click)="done(a)">Marcar hecho</button> }
+              @if (a.anulada) { <small>Anulado</small> } @else if (a.confirmadaPorGranja) { <small>Hecho</small> } @else { <button type="button" (click)="done(a)">Marcar hecho</button> }
             </article>
           } @empty { <p class="empty">Sin mensajes.</p> }
 
           <h2>Mis avisos</h2>
           @for (a of enviados(); track a.id) {
-            <article>
+            <article [class.anulado]="a.anulada">
               <div><strong>{{ a.titulo }}</strong><p>{{ a.mensaje }}</p><small>{{ a.fechaProgramada | date:'dd/MM HH:mm' }}</small></div>
-              <small [class.ok]="a.leida">{{ a.leida ? 'Visto por el veterinario' : 'Enviado' }}</small>
+              <small [class.ok]="a.leida && !a.anulada">{{ a.anulada ? 'Anulado' : a.leida ? 'Visto por el veterinario' : 'Enviado' }}</small>
+              @if (a.anulable) {
+                <details>
+                  <summary aria-label="Opciones del aviso">⋯</summary>
+                  <button type="button" (click)="annul(a)">Anular</button>
+                </details>
+              }
             </article>
           } @empty { <p class="empty">Todavía no has avisado de nada.</p> }
         </section>
@@ -100,9 +112,11 @@
 
       </div>
 
-      <app-granja-entrada [propios]="propios()" [subtipos]="subtipos()" [ubicaciones]="ubicaciones()" (enviada)="refresh()" />
+      <div [hidden]="vista() !== 'entradas'">
+        <app-granja-entrada [propios]="propios()" [subtipos]="subtipos()" [ubicaciones]="ubicaciones()" (enviada)="refresh()" />
+      </div>
 
-      <section class="animales" aria-labelledby="mis-animales">
+      <section class="animales" aria-labelledby="mis-animales" [hidden]="vista() !== 'animales'">
         <h2 id="mis-animales">Mis animales</h2>
         <div class="chips" role="group" aria-label="Filtrar por estado sanitario">
           <button type="button" [attr.aria-pressed]="!filtroEstado()" (click)="filtrar('filtroEstado', '')">Todos ({{ cabezas() }})</button>

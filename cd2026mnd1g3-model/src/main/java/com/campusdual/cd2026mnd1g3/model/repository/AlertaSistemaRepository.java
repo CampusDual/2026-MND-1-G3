@@ -21,6 +21,7 @@ public interface AlertaSistemaRepository extends JpaRepository<AlertaSistemaEnti
             where a.clinicaId = :clinicaId
               and a.explotacionId = :farmId
               and a.leida = false
+              and a.anulada = false
               and a.tipoAlerta <> com.campusdual.cd2026mnd1g3.api.enums.TipoAlerta.MENSAJE_VETERINARIO
               and a.fechaProgramada <= :now
             """)
@@ -34,6 +35,7 @@ public interface AlertaSistemaRepository extends JpaRepository<AlertaSistemaEnti
             where a.clinicaId = :clinicaId
               and a.explotacionId in :farmIds
               and a.leida = false
+              and a.anulada = false
               and a.tipoAlerta <> com.campusdual.cd2026mnd1g3.api.enums.TipoAlerta.MENSAJE_VETERINARIO
               and a.fechaProgramada <= :now
             group by a.explotacionId

@@ -2,9 +2,11 @@ package com.campusdual.cd2026mnd1g3.model.service;
 
 import com.campusdual.cd2026mnd1g3.api.dto.GanaderiaProtocoloMasivoRequestDto;
 import com.campusdual.cd2026mnd1g3.api.dto.ProtocolEventDto;
+import com.campusdual.cd2026mnd1g3.api.enums.DestinatarioRol;
 import com.campusdual.cd2026mnd1g3.api.enums.EstadoSanitario;
 import com.campusdual.cd2026mnd1g3.api.enums.EventStatus;
 import com.campusdual.cd2026mnd1g3.api.enums.EventType;
+import com.campusdual.cd2026mnd1g3.api.enums.TipoAlerta;
 import com.campusdual.cd2026mnd1g3.api.enums.TipoMovimiento;
 import com.campusdual.cd2026mnd1g3.model.entity.AnimalEntity;
 import com.campusdual.cd2026mnd1g3.model.entity.FarmEntity;
@@ -40,17 +42,20 @@ public class ProtocoloCiclicoService {
     private final AnimalRepository animalRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final InventarioService inventarioService;
+    private final AlertaSistemaListener alertWriter;
 
     public ProtocoloCiclicoService(ProtocolEventRepository eventRepository,
                                    FarmRepository farmRepository,
                                    AnimalRepository animalRepository,
                                    ApplicationEventPublisher eventPublisher,
-                                   InventarioService inventarioService) {
+                                   InventarioService inventarioService,
+                                   AlertaSistemaListener alertWriter) {
         this.eventRepository = eventRepository;
         this.farmRepository = farmRepository;
         this.animalRepository = animalRepository;
         this.eventPublisher = eventPublisher;
         this.inventarioService = inventarioService;
+        this.alertWriter = alertWriter;
     }
 
     /** Registra un protocolo de un animal o de toda la explotación. */
@@ -68,9 +73,7 @@ public class ProtocoloCiclicoService {
                 dto.getWithdrawalEndDate(), dto.getNextCycleDays(), dto.getNextReminderDays());
         if (dto.getLoteStockId() != null && dto.getCantidadUsada() != null
                 && dto.getCantidadUsada() > 0) {
-            inventarioService.registrarSalida(clinicaId, dto.getLoteStockId(), dto.getCantidadUsada(),
-                    TipoMovimiento.SALIDA_GANADERIA, null, animal == null ? null : animal.getId(),
-                    farm.getId(), saved.getId());
+            usarStock(clinicaId, saved, dto.getLoteStockId(), dto.getCantidadUsada());
         }
         publicarRegistro(clinicaId, farm, saved, animal == null ? null : animal.getId(), null, true);
         return toDto(saved);
@@ -102,8 +105,7 @@ public class ProtocoloCiclicoService {
                 // Una salida por animal, ligada a su propio protocolo: cada uno conserva su lote en el libro.
                 // Si el lote no alcanza para todos, la excepción deshace el bloque entero (nada a medias).
                 // shortcut: la cantidad es por registro; en un lote de cabezas no se multiplica por sus cabezas.
-                inventarioService.registrarSalida(clinicaId, request.loteStockId(), request.cantidadPorAnimal(),
-                        TipoMovimiento.SALIDA_GANADERIA, null, animal.getId(), farm.getId(), ultimo.getId());
+                usarStock(clinicaId, ultimo, request.loteStockId(), request.cantidadPorAnimal());
             }
         }
         boolean uno = animales.size() == 1;
@@ -123,6 +125,13 @@ public class ProtocoloCiclicoService {
         event.setStatus(EventStatus.APLICADO);
         if (event.getWithdrawalDays() > 0) {
             event.setWithdrawalEndDate(LocalDate.now().plusDays(event.getWithdrawalDays()));
+        }
+        // Si no queda stock, la excepción deja el protocolo sin aplicar.
+        if (event.getPlannedLotId() != null) {
+            Long lote = event.getPlannedLotId();
+            Double cantidad = event.getPlannedQuantity();
+            event.planStock(null, null);
+            usarStock(clinicaId, event, lote, cantidad);
         }
         eventRepository.save(event);
         aplicarRetirada(event);
@@ -276,9 +285,28 @@ public class ProtocoloCiclicoService {
                 && event.getWithdrawalEndDate() != null
                 && event.getWithdrawalEndDate().isAfter(LocalDate.now())
                 ? event.getWithdrawalEndDate() : null;
+        // Una revisión a futuro es una visita: el ganadero tiene que enterarse.
+        if (avisarRegistro && event.getEventType() == EventType.REVISION_PERIODICA
+                && event.getApplicationDate().isAfter(LocalDate.now())) {
+            alertWriter.createAviso(clinicaId, DestinatarioRol.FARM_MANAGER, TipoAlerta.MENSAJE_VETERINARIO,
+                    "Visita programada", event.getTitle() + " · "
+                            + event.getApplicationDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+                    farm.getId(), animalId);
+        }
         eventPublisher.publishEvent(new ProtocoloRegistradoEvent(event.getId(), clinicaId, farm.getId(),
                 animalId, avisarRegistro ? event.getTitle() : null, fin,
                 event.getApplicationDate().atStartOfDay(), sujeto, false));
+    }
+
+    /** Descuenta el stock si el protocolo ya está aplicado; si es futuro, solo lo deja anotado. */
+    private void usarStock(Long clinicaId, ProtocolEventEntity event, Long loteId, double cantidad) {
+        if (event.getStatus() != EventStatus.APLICADO) {
+            event.planStock(loteId, cantidad);
+            eventRepository.save(event);
+            return;
+        }
+        inventarioService.registrarSalida(clinicaId, loteId, cantidad, TipoMovimiento.SALIDA_GANADERIA, null,
+                event.getAnimal() == null ? null : event.getAnimal().getId(), event.getFarm().getId(), event.getId());
     }
 
     private ProtocolEventEntity createNextCycle(ProtocolEventEntity source) {

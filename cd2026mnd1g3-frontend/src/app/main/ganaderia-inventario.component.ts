@@ -21,6 +21,7 @@ const ESPECIES: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'VACUNO', label: 'Vacuno' },
   { value: 'OVINO', label: 'Ovino' },
   { value: 'CAPRINO', label: 'Caprino' },
+  { value: 'AVICOLA', label: 'Gallinas' },
   { value: 'PORCINO', label: 'Porcino' },
   { value: 'VARIAS', label: 'Varias especies' }
 ];

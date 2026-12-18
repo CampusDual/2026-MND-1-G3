@@ -51,6 +51,8 @@ export interface AlertaSistema {
   confirmadaPorGranja: boolean;
   explotacionId?: number;
   animalId?: number;
+  anulada?: boolean;
+  anulable?: boolean;
 }
 export interface Medicamento {
   id: number;
@@ -120,6 +122,7 @@ export class LivestockService {
   sendFarmMessage(farmId: number, texto: string): Observable<void> {
     return this.http.post<void>(`/api/explotaciones/${farmId}/mensajes`, { texto });
   }
+  annulMessage(id: number): Observable<void> { return this.http.post<void>(`/api/alertas/${id}/anular`, {}); }
   createProtocol(protocol: ProtocolEvent): Observable<ProtocolEvent> { return this.http.post<ProtocolEvent>('/api/protocolos', protocol); }
   updateAnimalStatus(id: number, status: AnimalHealthStatus, notes: string): Observable<void> {
     const params = { estado: status, notas: notes };

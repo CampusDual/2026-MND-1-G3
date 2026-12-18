@@ -50,7 +50,7 @@ export class GanaderiaHudComponent {
     const openedAt = Date.now();
     let lastAnnounced = 0;
     this.alertService.alerts.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(alerts => {
-      const fresh = alerts.find(a => a.id > lastAnnounced && !a.leida && a.destinatarioRol === 'VETERINARIAN'
+      const fresh = alerts.find(a => a.id > lastAnnounced && !a.leida && !a.anulada && a.destinatarioRol === 'VETERINARIAN'
         && (a.tipoAlerta === 'PARTE_GANADERO' || a.tipoAlerta === 'URGENCIA_ANIMAL_ENFERMO')
         && new Date(a.fechaProgramada).getTime() >= openedAt);
       if (fresh) {

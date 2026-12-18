@@ -6,6 +6,7 @@ export type GanaderiaSpecies =
   | 'CAPRINO'
   | 'PORCINO'
   | 'MIXTO'
+  | 'AVICOLA'
   | 'VACUNO_CARNE';
 export const SPECIES_LABELS: Record<GanaderiaSpecies, string> = {
   VACUNO_LECHE: 'Vacuno de leche',
@@ -14,7 +15,8 @@ export const SPECIES_LABELS: Record<GanaderiaSpecies, string> = {
   OVINO: 'Ovino',
   CAPRINO: 'Caprino',
   PORCINO: 'Porcino',
-  MIXTO: 'Mixto'
+  MIXTO: 'Mixto',
+  AVICOLA: 'Gallinas'
 };
 
 /** Etiqueta en castellano de una especie; si llega un código desconocido se muestra tal cual. */

@@ -37,6 +37,7 @@ public class AlertaSistemaService {
     private AlertaSistemaDto toDto(AlertaSistemaEntity e) {
         return new AlertaSistemaDto(e.getId(), e.getClinicaId(), e.getDestinatarioRol(),
                 e.getTipoAlerta(), e.getTitulo(), e.getMensaje(), e.getFechaProgramada(),
-                e.isLeida(), e.isConfirmadaPorGranja(), e.getExplotacionId(), e.getAnimalId());
+                e.isLeida(), e.isConfirmadaPorGranja(), e.getExplotacionId(), e.getAnimalId(),
+                e.isAnulada(), e.esAnulable());
     }
 }

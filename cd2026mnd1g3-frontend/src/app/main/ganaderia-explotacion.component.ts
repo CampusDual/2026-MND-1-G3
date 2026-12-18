@@ -5,7 +5,7 @@ import { CommonModule } from '@angular/common';
 import { LucideDownload, LucidePlus, LucideX } from '@lucide/angular';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, combineLatest, debounceTime, distinctUntilChanged, map } from 'rxjs';
+import { Subject, combineLatest, debounceTime, distinctUntilChanged, map, tap } from 'rxjs';
 import { GanaderiaHierarchyService } from '../core/ganaderia-hierarchy.service';
 import {
   GanaderiaAnimal,
@@ -116,11 +116,16 @@ function normalizeMedicationName(value: string): string {
 }
 
 /** Espacio aislado de explotacion y listado paginado del grupo seleccionado. */
+import { EntradasPendientesComponent } from './entradas-pendientes.component';
+
+import { Dialog } from '@angular/cdk/dialog';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.component';
+
 @Component({
   selector: 'app-ganaderia-explotacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, A11yModule, LucideDownload, LucidePlus, LucideX],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, A11yModule, LucideDownload, LucidePlus, LucideX, EntradasPendientesComponent],
   templateUrl: './ganaderia-explotacion.component.html',
   styleUrl: './ganaderia-explotacion.component.scss'
 })
@@ -135,6 +140,7 @@ export class GanaderiaExplotacionComponent {
   private readonly livestock = inject(LivestockService);
   private readonly alertService = inject(AlertService);
   private readonly toast = inject(ToastService);
+  private readonly dialog = inject(Dialog);
   private readonly searchChanges = new Subject<string>();
 
   readonly farmId = signal(0);
@@ -211,8 +217,8 @@ export class GanaderiaExplotacionComponent {
   readonly farmAlerts = computed(() => this.alerts().filter(alert => alert.explotacionId === this.farmId()));
   // «Activas» son las sin leer cuya fecha ya llegó (las que cuenta el indicador de la cabecera); las futuras son «programadas».
   readonly activeFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && this.isDue(alert)
-    && alert.tipoAlerta !== 'MENSAJE_VETERINARIO'));
-  readonly scheduledFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && !this.isDue(alert)));
+    && alert.tipoAlerta !== 'MENSAJE_VETERINARIO' && !alert.anulada));
+  readonly scheduledFarmAlerts = computed(() => this.farmAlerts().filter(alert => !alert.leida && !alert.anulada && !this.isDue(alert)));
   readonly alertFilter = signal<'activas' | 'programadas' | 'todas'>('activas');
   readonly visibleAlerts = computed(() => {
     switch (this.alertFilter()) {
@@ -863,6 +869,18 @@ export class GanaderiaExplotacionComponent {
     this.livestock.sendFarmMessage(this.farmId(), text).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => input.value = '',
       error: () => this.error.set('No se pudo enviar el mensaje.')
+    });
+  }
+
+  annul(alert: AlertaSistema): void {
+    this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: '¿Anular el mensaje?',
+        description: 'El ganadero lo seguirá viendo, marcado como anulado.',
+        confirmLabel: 'Anular',
+        onConfirm: () => this.livestock.annulMessage(alert.id).pipe(
+          tap(() => this.alertService.setInitialAlerts([{ ...alert, anulada: true, anulable: false }])))
+      }
     });
   }
 

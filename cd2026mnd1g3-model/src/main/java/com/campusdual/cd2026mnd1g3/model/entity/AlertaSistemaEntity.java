@@ -37,6 +37,24 @@ public class AlertaSistemaEntity {
     @Column(name = "lote_stock_id")
     private Long loteStockId;
 
+    @Column(nullable = false)
+    private boolean anulada;
+
+    public boolean isAnulada() { return anulada; }
+    public void setAnulada(boolean anulada) { this.anulada = anulada; }
+
+    /**
+     * Solo lo que escribe una persona y no cambió animales de forma irreversible: mensajes del veterinario,
+     * consultas y avisos de enfermo del ganadero. Las bajas, nacimientos, entradas y visitas no.
+     */
+    public boolean esAnulable() {
+        if (anulada) return false;
+        // shortcut: se distingue por el título; si aparecen más clases de mensaje, guardar la marca en una columna.
+        return tipoAlerta == TipoAlerta.MENSAJE_VETERINARIO && titulo.equals("Mensaje del veterinario")
+                || tipoAlerta == TipoAlerta.PARTE_GANADERO
+                && (titulo.startsWith("Animal enfermo") || titulo.startsWith("Consulta del ganadero"));
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getClinicaId() { return clinicaId; }

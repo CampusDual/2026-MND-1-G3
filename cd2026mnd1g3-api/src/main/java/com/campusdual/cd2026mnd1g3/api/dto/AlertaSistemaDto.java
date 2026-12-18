@@ -16,5 +16,7 @@ public record AlertaSistemaDto(
         boolean leida,
         boolean confirmadaPorGranja,
         Long explotacionId,
-        Long animalId
+        Long animalId,
+        boolean anulada,
+        boolean anulable
 ) {}
