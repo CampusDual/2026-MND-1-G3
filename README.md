@@ -115,6 +115,8 @@ Notas útiles:
 En el arranque se crea un usuario admin:
 - usuario: `admin`
 - contraseña: `admin1234`
+- usuario: `ganadero`
+- contraseña: `ganadero1234`
 
 
 1. Arranca backend en modo `v`.
